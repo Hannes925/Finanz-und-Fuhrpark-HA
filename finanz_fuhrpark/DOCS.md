@@ -1,4 +1,4 @@
-# Installation – V2.0.0 (erste Testversion)
+# Installation – V2.0.1 (fiktive Testdaten)
 
 1. In Home Assistant: Einstellungen → Apps (früher Add-ons) → App-Store → Drei-Punkte-Menü → Repositorys. `https://github.com/Hannes925/Finanz-und-Fuhrpark-HA` hinzufügen.
 2. Die App „Finanz und Fuhrpark“ auswählen und installieren. Home Assistant baut das Image lokal; dazu muss der Rechner die Containerregistry und Paketserver erreichen können.
@@ -6,6 +6,10 @@
 4. Beim ersten Start ein **eigenes** Testpasswort mit mindestens 8 Zeichen festlegen und auf „Testdaten erstellen“ drücken. Auf weiteren Geräten dasselbe App-Passwort verwenden; es wird kein zweiter Datenbestand erstellt.
 
 Bei neuen Versionen prüft der App-Store auf Updates. Vor dem Update eine verschlüsselte Sicherung erstellen. Nicht deinstallieren, bevor eine Datensicherung erstellt wurde.
+
+## Testdaten nach einem Update neu laden
+
+Ein Update löscht oder ändert keine gespeicherten Buchungen oder Fahrzeuge. Bei einem noch als Demo markierten Datenbestand kannst du unter Einstellungen → Backup & Export → Datenbestand verwalten auf „Neue fiktive Testdaten laden“ drücken. Vorher sichern: Diese Funktion ersetzt nach deiner Bestätigung den gesamten Testdatenbestand inklusive manueller Änderungen. Nach Import echter Buchungen oder Löschung der Testdaten ist die Schaltfläche nicht verfügbar.
 
 ## Datensicherheit
 
@@ -18,6 +22,6 @@ Bei neuen Versionen prüft der App-Store auf Updates. Vor dem Update eine versch
 
 ## Tests
 
-Fixture: 4 Konten, 586 Buchungszeilen, 74 Umbuchungspaare, 3 Fahrzeuge, 42 Tankvorgänge, 12 Wartungen/Reparaturen, 21 Ersatzteile, 24 Einkäufe, 6 Wartungspläne, 9 weitere Kosten. Alle Angaben erfunden.
+Fixture: 4 fiktive Konten, 772 Buchungszeilen, 92 Umbuchungspaare, 3 fiktive Fahrzeuge, 48 Tankvorgänge, 15 Wartungen/Reparaturen, 24 Ersatzteile, 27 Einkäufe, 6 Wartungspläne, 9 weitere Kosten. Alle Angaben erfunden.
 
 Automatisierte Domänen- und HTTP/SQLite-Tests bestanden. Der echte Docker-Build auf ARM64 und die Anzeige im Home-Assistant-Ingress müssen noch am Raspberry Pi getestet werden. Insbesondere CSV/XLSX-Import und -Export sowie Touch-Bedienung prüfen.
