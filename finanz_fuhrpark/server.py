@@ -143,7 +143,7 @@ def write_state(request):
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
-    server_version = 'FinanzFuhrpark/2.0'
+    server_version = 'FinanzFuhrpark/2.0.1'
     def log_message(self, *_):
         # Never log request bodies, ingress tokens, passwords or keys.
         pass
@@ -217,5 +217,5 @@ class Handler(BaseHTTPRequestHandler):
 if __name__=='__main__':
     initialize()
     address='127.0.0.1' if TEST else '0.0.0.0'
-    print('Finanz und Fuhrpark V2 – Datenbank bereit; Webserver auf Port',PORT,flush=True)
+    print('Finanz und Fuhrpark V2.0.1 – Datenbank bereit; Webserver auf Port',PORT,flush=True)
     ThreadingHTTPServer((address, PORT),Handler).serve_forever()
