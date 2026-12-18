@@ -1,5 +1,5 @@
 name: "Finanz und Fuhrpark"
-version: "2.0.0"
+version: "2.0.1"
 slug: "finanz_fuhrpark"
 description: "Private Finanz- und Fuhrparkverwaltung mit verschlüsselter SQLite-Datenbank und Testdaten"
 arch:
