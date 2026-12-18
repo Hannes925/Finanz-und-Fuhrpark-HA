@@ -1,3 +1,10 @@
+# 2.0.1 – Vollständig fiktive Testdaten
+
+- Neue Musterkonten, Kategorien, Beträge, Texte und Umbuchungen ohne Bezug zu echten Finanzdaten.
+- Toyota Yaris, Ford Focus und Renault Kangoo als fiktive Fahrzeuge; neue Kilometerstände, Reparaturen, Tankungen und Lagerdaten, keine echten Teilenummern oder Fahrzeugkennungen.
+- Bestehende Daten bleiben beim Update unverändert. Demo-Testdaten können bewusst neu geladen werden (Bestätigung nötig).
+- Automatisierte Domänen-, HTTP/SQLite- und Demo-Reset-Tests bestanden.
+
 # 2.0.0 – Erste Home-Assistant-Testversion
 
 - ARM64- und AMD64-App mit Ingress ohne freigegebenen Netzwerkport.
