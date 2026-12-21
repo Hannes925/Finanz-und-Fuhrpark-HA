@@ -1,6 +1,6 @@
 # Finanz & Fuhrpark – Home Assistant
 
-Öffentliches Installationsrepository. Version 2.1.0 (Testversion), aarch64 und amd64.
+Öffentliches Installationsrepository. Version 2.1.1 (Testversion), aarch64 und amd64.
 
 **Installation:** Einstellungen → Apps → App-Store → Repositorys → `https://github.com/Hannes925/Finanz-und-Fuhrpark-HA` hinzufügen. App installieren und öffnen. Siehe [Anleitung](finanz_fuhrpark/DOCS.md).
 
@@ -8,4 +8,4 @@ Beim ersten Start werden ausschließlich erfundene Testdaten angelegt. Persönli
 
 Künftige geprüfte Releases werden über den Home-Assistant-App-Store als Updates angeboten. Vor jedem Update eine Sicherung erstellen.
 
-V2.1.0: OEM-Ersatzteilstämme, Kennzeichenverwaltung, Buchungsabgleich, Einkaufsliste, Pickerlhistorie und Kostenfilter. Bestehende Daten bleiben erhalten; Testdaten werden nie beim Update geladen. Siehe [Änderungen](finanz_fuhrpark/CHANGELOG.md).
+V2.1.1: OEM-Ersatzteilstämme, Kennzeichenverwaltung, Buchungsabgleich, Einkaufsliste, Pickerlhistorie und Kostenfilter. Bestehende Daten bleiben erhalten; Testdaten werden nie beim Update geladen. Siehe [Änderungen](finanz_fuhrpark/CHANGELOG.md).
