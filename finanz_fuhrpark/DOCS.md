@@ -1,4 +1,4 @@
-# Installation – V2.3.0 (Sammelbestellungen und Buchungsabgleich)
+# Installation – V2.4.0 (Kategorien und Buchungsabgleich)
 
 1. In Home Assistant: Einstellungen → Apps (früher Add-ons) → App-Store → Drei-Punkte-Menü → Repositorys. `https://github.com/Hannes925/Finanz-und-Fuhrpark-HA` hinzufügen.
 2. Die App „Finanz und Fuhrpark“ auswählen und installieren. Home Assistant baut das Image lokal; dazu muss der Rechner die Containerregistry und Paketserver erreichen können.
@@ -55,3 +55,12 @@ Automatisierte Domänen-, Migrations-, Template- und HTTP/SQLite-Tests bestanden
 - Buchungsabgleich: Einstellungen über Datumstoleranz. Manuell oder gesammelt bestätigen; Automatik nur nach ausdrücklicher Auswahl. Punkte sind eine Heuristik, keine KI-Wahrscheinlichkeit. Automatik verlangt exakten Betrag, gegenseitig eindeutigen Treffer innerhalb der Toleranz, mindestens 98 Punkte und passende Referenz oder mindestens zwei bestätigte gleiche Textregeln. Mehrdeutigkeit niemals automatisch auflösen. Teilzahlungen im manuellen Zuordnungsdialog auswählen; Summe muss exakt passen. Die Buchungsdaten bleiben unverändert.
 - Altdaten: bisherige Teilekäufe werden als historische Bestellungen angezeigt. Falls Händler/Bestellnummer/Datum übereinstimmen und keine Einzelverknüpfung besteht, werden sie zusammengefasst; keine neue Lagerbuchung. Historische Käufe im bisherigen Teileverlauf bearbeiten. Preise, Mengen und bestehende Zahlungssummen bleiben erhalten. Keine Umdeutung bereits verknüpfter Einzelkäufe.
 - Neue Bestellungen im separaten Menü. Bestellpositionen können auch über den Einkauf aus dem OEM-Stamm begonnen werden. Storno nur, wenn keine netto erhaltenen Positionen verbleiben. Bestellkosten werden nicht automatisch gleichzeitig als Fahrzeug-Reparaturkosten gezählt.
+
+
+## V2.4 – Kategorien beim Abgleich
+
+Unter Finanzen → Buchungen die Abbuchung als Versicherung → Auto kategorisieren. Über Fuhrpark zuordnen einen vorhandenen Beitrag wählen oder den Beitrag mit optionalem Steueranteil für ein Kennzeichen übernehmen. Bei identischem Betrag am selben Kennzeichen im Zeitfenster wird vor der Neuanlage geprüft. Außerhalb des Zeitfensters vorhandene Zahlungen selbst auswählen. Bei separaten historischen Fahrzeugkosten auf Doppelzählung achten.
+
+Für Auto → Tanken oder Auto → Kraftstoff zuerst die Tankung mit Datum, Litern und Preis im Fuhrpark erfassen. Der Abgleich prüft den centgenauen Betrag und die eingestellte Datumstoleranz. Andere Datumsabstände sind manuell möglich. Fahrzeuge mit deaktivierten Kraftstoffkosten werden übersprungen.
+
+Bei unpassenden Kategorien zuerst die Kategorie bearbeiten. Manuell bestätigte Zuordnungen ergänzen bei leeren Kategorien den passenden vorhandenen Standardwert. Beim Lösen bleibt die Kategorie bestehen. Die optionale Automatik ändert keine Kategorien. Das Update spielt keine Testdaten ein.
