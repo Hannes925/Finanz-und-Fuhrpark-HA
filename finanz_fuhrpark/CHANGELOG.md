@@ -1,3 +1,10 @@
+# 2.6.0 – Importvorlagen und Vollbetankungen
+
+- Einstellungen → Import bietet für Buchungen, Tankungen und Ersatzteile jeweils eine leere Excel- und CSV-Vorlage. Vorlagen für Tankungen und Ersatzteile auch in den jeweiligen Fuhrparkansichten.
+- Neue Spalte „Voll getankt“ mit Ja/Nein-Auswahl in Excel. Jede Zeile hat Vorrang vor dem Standardwert im Importdialog. Alte Listen ohne diese Spalte bleiben verwendbar.
+- Vorschau zählt Voll- und Teilbetankungen. Ungültige Angaben erscheinen im Prüfbericht. Kennzeichnung in der Tankübersicht und im Export.
+- Kein automatischer Austausch bestehender Daten. Keine nachträgliche Änderung bisheriger Tankungen.
+
 # 2.5.0 – Sammelbearbeitung, Teileimport und Schraubensätze
 
 - Buchungen nach Text, Betrag und Datum (exakt oder Bereich), Konto, Kategorien und Fuhrparkzuordnung filtern. Spalten sortieren und alle Treffer über die Anzeigegrenze hinaus auswählen.
