@@ -51,7 +51,7 @@ def validate_state(state):
     require(isinstance(state, dict) and state.get('version') == 1 and isinstance(state.get('tx'), list) and isinstance(state.get('accounts'), list) and isinstance(state.get('categories'), dict), 'Ungültiger Datenbestand.')
     require('fleet' not in state or isinstance(state['fleet'], dict), 'Ungültige Fuhrparkdaten.')
     if 'fleet' in state:
-        require(all(isinstance(state['fleet'].get(k, []), list) for k in ('cars','fuel','parts','service','plans','purchases','extraCosts','plates','platePayments','links')), 'Ungültige Fuhrparkdaten.')
+        require(all(isinstance(state['fleet'].get(k, []), list) for k in ('cars','fuel','parts','service','plans','purchases','extraCosts','plates','platePayments','links','orders','matchRules','matchAudit')), 'Ungültige Fuhrparkdaten.')
     return state
 
 
@@ -143,7 +143,7 @@ def write_state(request):
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
-    server_version = 'FinanzFuhrpark/2.0.1'
+    server_version = 'FinanzFuhrpark/2.3.0'
     def log_message(self, *_):
         # Never log request bodies, ingress tokens, passwords or keys.
         pass
