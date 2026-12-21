@@ -51,7 +51,7 @@ def validate_state(state):
     require(isinstance(state, dict) and state.get('version') == 1 and isinstance(state.get('tx'), list) and isinstance(state.get('accounts'), list) and isinstance(state.get('categories'), dict), 'Ungültiger Datenbestand.')
     require('fleet' not in state or isinstance(state['fleet'], dict), 'Ungültige Fuhrparkdaten.')
     if 'fleet' in state:
-        require(all(isinstance(state['fleet'].get(k, []), list) for k in ('cars','fuel','parts','service','plans','purchases','extraCosts')), 'Ungültige Fuhrparkdaten.')
+        require(all(isinstance(state['fleet'].get(k, []), list) for k in ('cars','fuel','parts','service','plans','purchases','extraCosts','plates','platePayments','links')), 'Ungültige Fuhrparkdaten.')
     return state
 
 
