@@ -1,4 +1,4 @@
-# Installation – V2.1.0 (OEM, Kennzeichen und Buchungsabgleich)
+# Installation – V2.1.1 (OEM, Kennzeichen und Buchungsabgleich)
 
 1. In Home Assistant: Einstellungen → Apps (früher Add-ons) → App-Store → Drei-Punkte-Menü → Repositorys. `https://github.com/Hannes925/Finanz-und-Fuhrpark-HA` hinzufügen.
 2. Die App „Finanz und Fuhrpark“ auswählen und installieren. Home Assistant baut das Image lokal; dazu muss der Rechner die Containerregistry und Paketserver erreichen können.
