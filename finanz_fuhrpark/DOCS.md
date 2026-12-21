@@ -1,4 +1,4 @@
-# Installation – V2.2.0 (OEM, Kennzeichen und Buchungsabgleich)
+# Installation – V2.3.0 (Sammelbestellungen und Buchungsabgleich)
 
 1. In Home Assistant: Einstellungen → Apps (früher Add-ons) → App-Store → Drei-Punkte-Menü → Repositorys. `https://github.com/Hannes925/Finanz-und-Fuhrpark-HA` hinzufügen.
 2. Die App „Finanz und Fuhrpark“ auswählen und installieren. Home Assistant baut das Image lokal; dazu muss der Rechner die Containerregistry und Paketserver erreichen können.
@@ -45,3 +45,13 @@ Unter Kosten & Statistik die Kostenbasis umschalten: Anschaffung einmal im Kaufj
 Fixture: 4 fiktive Konten, 796 Buchungszeilen, 92 Umbuchungspaare, 3 fiktive Fahrzeuge, 48 Tankvorgänge, 15 Wartungen/Reparaturen, 60 OEM-Stämme, 40 alternative OEM-Nummern, 150 Zubehöralternativen, 300 Einkäufe, 10 zusätzliche fiktive Händler, 6 Wartungspläne und 9 weitere Kosten sowie ein Kennzeichenbeitrag. Alle Angaben erfunden. Die Testdatei kann auch separat als verschlüsselte Sicherung heruntergeladen werden, ohne den aktuellen Bestand zu ändern.
 
 Automatisierte Domänen-, Migrations-, Template- und HTTP/SQLite-Tests bestanden. Der echte Docker-Build auf ARM64 und die Anzeige im Home-Assistant-Ingress müssen noch am Raspberry Pi getestet werden. Insbesondere CSV/XLSX-Import und -Export sowie Touch-Bedienung prüfen.
+
+
+## Neu in V2.3.0
+
+- Fuhrpark → Bestellungen → + Bestellung: Kopf mit Händler, Datum, Nummer, Rechnung, Versand und Rabatt speichern. Anschließend Positionen hinzufügen. Bestellung auswählen, um Positionen, Mengen und Status zu bearbeiten.
+- Verwendung: eigenes Fahrzeug, eigenes Lager ohne Fahrzeug oder Fremdteil. Für Fremdteile nur Bezeichnung und optional Empfänger eingeben; sie bleiben in der Bestellung. Erhaltene und retournierte Menge sind kumulierte Mengen. Nur die netto erhaltene eigene Menge wirkt auf das Lager. Bereits verbrauchte Lagerteile können nicht versehentlich zurückgebucht werden.
+- Unter Gutschriften & Auslagen können Händlergutschriften und Rückzahlungen von Freunden erfasst werden. Offener Betrag ist eine Schätzung auf Basis der anteiligen Versand-/Rabattkosten und der erfassten Erstattungen. Rückzahlung zu einer positiven Bankbuchung verknüpfen. Lieferanten-Gutschriften sind separate Zahlungsvorgänge; der ursprüngliche Bestellbetrag bleibt erhalten.
+- Buchungsabgleich: Einstellungen über Datumstoleranz. Manuell oder gesammelt bestätigen; Automatik nur nach ausdrücklicher Auswahl. Punkte sind eine Heuristik, keine KI-Wahrscheinlichkeit. Automatik verlangt exakten Betrag, gegenseitig eindeutigen Treffer innerhalb der Toleranz, mindestens 98 Punkte und passende Referenz oder mindestens zwei bestätigte gleiche Textregeln. Mehrdeutigkeit niemals automatisch auflösen. Teilzahlungen im manuellen Zuordnungsdialog auswählen; Summe muss exakt passen. Die Buchungsdaten bleiben unverändert.
+- Altdaten: bisherige Teilekäufe werden als historische Bestellungen angezeigt. Falls Händler/Bestellnummer/Datum übereinstimmen und keine Einzelverknüpfung besteht, werden sie zusammengefasst; keine neue Lagerbuchung. Historische Käufe im bisherigen Teileverlauf bearbeiten. Preise, Mengen und bestehende Zahlungssummen bleiben erhalten. Keine Umdeutung bereits verknüpfter Einzelkäufe.
+- Neue Bestellungen im separaten Menü. Bestellpositionen können auch über den Einkauf aus dem OEM-Stamm begonnen werden. Storno nur, wenn keine netto erhaltenen Positionen verbleiben. Bestellkosten werden nicht automatisch gleichzeitig als Fahrzeug-Reparaturkosten gezählt.
