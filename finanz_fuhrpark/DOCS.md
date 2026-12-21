@@ -1,4 +1,4 @@
-# Installation – V2.4.0 (Kategorien und Buchungsabgleich)
+# Installation – V2.5.0
 
 1. In Home Assistant: Einstellungen → Apps (früher Add-ons) → App-Store → Drei-Punkte-Menü → Repositorys. `https://github.com/Hannes925/Finanz-und-Fuhrpark-HA` hinzufügen.
 2. Die App „Finanz und Fuhrpark“ auswählen und installieren. Home Assistant baut das Image lokal; dazu muss der Rechner die Containerregistry und Paketserver erreichen können.
@@ -64,3 +64,22 @@ Unter Finanzen → Buchungen die Abbuchung als Versicherung → Auto kategorisie
 Für Auto → Tanken oder Auto → Kraftstoff zuerst die Tankung mit Datum, Litern und Preis im Fuhrpark erfassen. Der Abgleich prüft den centgenauen Betrag und die eingestellte Datumstoleranz. Andere Datumsabstände sind manuell möglich. Fahrzeuge mit deaktivierten Kraftstoffkosten werden übersprungen.
 
 Bei unpassenden Kategorien zuerst die Kategorie bearbeiten. Manuell bestätigte Zuordnungen ergänzen bei leeren Kategorien den passenden vorhandenen Standardwert. Beim Lösen bleibt die Kategorie bestehen. Die optionale Automatik ändert keine Kategorien. Das Update spielt keine Testdaten ein.
+
+
+## V2.5 – Viele Buchungen bearbeiten
+
+Unter Finanzen → Buchungen bei Bedarf „Alle Jahre“ wählen. Für die Volltextsuche „Suche“, für den reinen Empfängernamen „Buchungstext“ verwenden. Ausgaben mit negativem Vorzeichen angeben. Text, Betrags- und Datumsfelder mit „Filter anwenden“ bestätigen. Spaltenköpfe sortieren. „Alle … ohne Umbuchungen auswählen“ schließt alle gefilterten Zeilen auch außerhalb der sichtbaren 150 ein. Die Auswahl wird beim Eingrenzen reduziert.
+
+„Kategorie ändern“ zeigt die Zahl der betroffenen Buchungen. Auf Wunsch bei aktiven Importvorschlägen Regeln für exakt gleiche Buchungstexte ohne Kategorie anwenden. „Fuhrpark abgleichen“ bestätigt nur gegenseitig eindeutige Treffer, prüft auch Treffer außerhalb der Auswahl und berücksichtigt die globale Datumstoleranz. Bei aktivierter Automatik läuft unabhängig davon die bisherige automatische Zuordnung beim Speichern. Letzten manuellen Sammelabgleich und letzte Sammelkategorieänderung jeweils innerhalb der offenen Sitzung rückgängig machen. Vor großen Änderungen sichern.
+
+## Fahrzeugzuordnung und Stücklisten
+
+Fuhrpark → Ersatzteile → Importvorlage CSV. Die Spalte Fahrzeuge erlaubt Fahrzeugnamen oder IDs, mit Semikolon getrennt. Bei CSV das Feld mit mehreren Namen in doppelte Anführungszeichen setzen. Alternativ „Alle Fahrzeuge“, „Ohne Zuordnung“ oder leer. Fehlt die Spalte, gilt das aktuell gewählte Fahrzeug. Die Vorschau verlangt für unbekannte Namen eine Entscheidung. Bestehende OEM-Stämme behalten Bestand und vorhandene Zuordnungen. Neue Einträge in der Vorlage verwenden Stückmengen und Einzelpreise in Euro.
+
+Schrauben und Satz als eigene Artikel in Kategorie Schrauben anlegen. Im Satz die Spalte Stückliste etwa mit „S01:4;S02:2“ füllen. S01 und S02 müssen eindeutige Teilenummern einzelner Schrauben sein. Alternativ OEM-Details → Artikel als Schraubensatz definieren. Keine verschachtelten Sätze. Zuordnung und Bestand eines Satzes bleiben von losen Einzelschrauben getrennt.
+
+Für den kompletten Verbrauch den Satz in der Wartung auswählen. Bei Einzelverbrauch in OEM-Details zuerst einen Satz öffnen. Der Vorgang zerlegt einen vollständigen Satz dauerhaft in eigene Bestandsvarianten. Beim Service die passende Satzvariante auswählen. Bewertung nach Einzelpreisen, bei fehlendem Preis gleichmäßig je Stück, Rundungsreste centgenau. Pro Schraubenstamm kann je Wartung eine Variante gewählt werden.
+
+## Neue Testfälle
+
+In der neuen Demo unter Bestellungen TEST-MI-2026-001 und TEST-AD-2026-002 auswählen. Die Beispielpreise sind erfunden. Motointegrator ist vollständig zugeordnet, AUTODOC enthält zwei separate Abbuchungen, eine Retoure und eine ausstehende Lieferung. Der Honda Jazz ist das Elternfahrzeug. Fremdteile bleiben ausschließlich in den Bestellungen. Die Demo wird beim Update nicht automatisch geladen.
