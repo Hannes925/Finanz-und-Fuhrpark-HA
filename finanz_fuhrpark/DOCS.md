@@ -1,4 +1,4 @@
-# Installation – V2.6.0
+# Installation – V2.7.0
 
 1. In Home Assistant: Einstellungen → Apps (früher Add-ons) → App-Store → Drei-Punkte-Menü → Repositorys. `https://github.com/Hannes925/Finanz-und-Fuhrpark-HA` hinzufügen.
 2. Die App „Finanz und Fuhrpark“ auswählen und installieren. Home Assistant baut das Image lokal; dazu muss der Rechner die Containerregistry und Paketserver erreichen können.
@@ -94,3 +94,15 @@ Unter Einstellungen → Import gibt es pro Liste eine Excel- und CSV-Vorlage mit
 - Ersatzteile unter Fuhrpark → Ersatzteile importieren. Dieselbe Vorlage gilt für Schrauben und Sätze. Mehrere Fahrzeuge oder Stücklisten mit Semikolon innerhalb eines CSV-Felds in doppelte Anführungszeichen setzen.
 
 Bestehende Tankungen werden beim Update nicht geändert. Ein erneuter Import überschreibt keine erkannten Duplikate. Zum Korrigieren einzelner Vollbetankungen den vorhandenen Eintrag bearbeiten.
+
+
+## V2.7 – Werkstattansicht
+
+1. Wie bisher mit dem App-Passwort anmelden. Die App startet unter Fuhrpark → Fahrzeuge.
+2. Unter Einstellungen → Finanz-PIN → PIN einrichten zweimal vier Ziffern eingeben und speichern. Der Sichtschutz ist zunächst ausgeschaltet und wird erst durch das Einrichten aktiv. Er gilt für den gemeinsamen Datenbestand.
+3. Zum Öffnen von Finanzen, Buchungsabgleich oder Einstellungen die PIN eingeben. Bei vergessenem Code kann das App-Passwort die Ansicht freigeben. Anschließend unter Einstellungen → Finanz-PIN den Code ändern oder deaktivieren.
+4. Zum Sperren auf Fuhrpark oder einen normalen Werkstattbereich wie Fahrzeuge wechseln. Wer die App komplett sperren möchte, wählt Sperren. Die bisherige Inaktivitätssperre bleibt erhalten.
+
+Die Freigabe gilt pro geöffnetem Tab. Nach einem Update oder einer PIN-Änderung andere geöffnete Geräte und Tabs neu laden. Fahrzeugkosten, Preise und eigene Werkstattdaten sind weiterhin sichtbar. Unter Kennzeichen bleiben Kontobuchungsauswahl und Zahlungsnotizen geschützt. Die Freigabe einzelner Zahlungsdialoge entsperrt die übrigen Finanzansichten nicht.
+
+Die PIN ist ein Sichtschutz gegen beiläufiges Öffnen innerhalb der angemeldeten App. Finanzdaten bleiben im Browser geladen. Für getrennte Zugriffsrechte oder die Weitergabe an Dritte ist die PIN nicht vorgesehen. Die App speichert einen Prüfwert im verschlüsselten Datenbestand. Ein Demo-Reset behält die PIN. Beim Wiederherstellen bleibt eine bereits eingerichtete PIN erhalten, sonst gilt eine gegebenenfalls in der Sicherung vorhandene PIN.
