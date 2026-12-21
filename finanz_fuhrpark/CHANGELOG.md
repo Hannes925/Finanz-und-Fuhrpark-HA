@@ -1,3 +1,10 @@
+# 2.4.0 – Versicherung und Tankungen zuordnen
+
+- Versicherung → Auto sowie Auto → Tanken / Kraftstoff grenzen den Buchungsabgleich ein. Bereits verknüpfte Buchungen bleiben zugänglich, auch nach Kategorieänderungen.
+- Versicherungsbeitrag aus einer Abbuchung direkt einem Kennzeichen zuordnen. Gleiche Beiträge im eingestellten Zeitraum werden vor der Neuanlage geprüft. Bestehende Aufteilungen bleiben beim Verknüpfen erhalten.
+- Keine leeren Zuordnungslisten bei fehlenden Treffern. Bei fachfremden Kategorien wie Strom entfällt die Schaltfläche. Die manuelle Bestätigung ergänzt leere Kategorien, wenn passende Kategorien existieren.
+- 1.098 fiktive Buchungszeilen bei neuer Demo. Kein automatischer Demo-Reset.
+
 # 2.3.0 – Sammelbestellungen und lernender Buchungsabgleich
 
 - Bestellkopf mit mehreren Positionen, Fahrzeug- oder Lagerzuordnung, Fremdpositionen ohne Stamm/Lager, Liefermengen, Retouren, Storno, Versand/Rabatt mit centgenauer Aufteilung, Händlergutschriften und Auslagenerstattungen.
