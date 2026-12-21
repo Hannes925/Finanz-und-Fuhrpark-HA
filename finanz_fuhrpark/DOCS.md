@@ -1,4 +1,4 @@
-# Installation – V2.1.1 (OEM, Kennzeichen und Buchungsabgleich)
+# Installation – V2.2.0 (OEM, Kennzeichen und Buchungsabgleich)
 
 1. In Home Assistant: Einstellungen → Apps (früher Add-ons) → App-Store → Drei-Punkte-Menü → Repositorys. `https://github.com/Hannes925/Finanz-und-Fuhrpark-HA` hinzufügen.
 2. Die App „Finanz und Fuhrpark“ auswählen und installieren. Home Assistant baut das Image lokal; dazu muss der Rechner die Containerregistry und Paketserver erreichen können.
@@ -31,6 +31,14 @@ Ein Update ersetzt keinen Datenbestand. Neue Felder werden bei Bedarf ergänzt, 
 - OEM-Details: Einkaufschronik mit Händler, Variante, Datum, Menge, Einzelpreis, Bestellung, Rechnung, Versandkosten und Rabatt. Preis für Material wird beim Einbau gespeichert; Versand/Rabatt werden bei der Bankabstimmung des Einkaufs berücksichtigt, aber nicht automatisch auf den Einbaupreis umgelegt.
 - Einkaufsliste: Mindestbestand standardmäßig 0, manuelle Vormerkmenge, Nachbestellmenge, geschätzte Kosten und Händlervorschlag aus den letzten bekannten Preisen je Händler/Variante. Keine Livepreise.
 - Export: Neue Felder in Zusatzblättern; vollständige verschlüsselte JSON-Sicherung enthält alle Daten.
+
+## Neuerungen V2.2
+
+In allen Dialog-Datumsfeldern direkt TT.MM.JJJJ (oder TTMMJJJJ) schreiben; für Pickerl-Monate MM.JJJJ (oder MMJJJJ). Über Kalender können Jahr, Monat und gegebenenfalls Tag direkt gewählt werden. ISO-Eingabe ist weiterhin möglich. Der Import bleibt unverändert.
+
+Baujahr und Erstzulassung unter Fahrzeug bearbeiten erfassen. Der Kaufpreis ist der Ausgangswert am Anschaffungsdatum. Bei fehlender Erstzulassung gilt rechnerisch 1. Jänner des Baujahrs. Die jährlichen Schätzraten richten sich nach dem damaligen Fahrzeugalter: 18 % unter 3 Jahren, 12 % unter 6, 8 % unter 11, 5 % unter 16, danach 3 %. Taggenauer gleitender Schätzwert (365,2425 Tage pro Jahr), keine Marktwertbewertung. Eigene Rate optional, Mindestrestwert standardmäßig 0 €. Eine manuelle Bewertung mit Datum ersetzt ab diesem Stichtag den Ausgangswert; Wertsteigerungen können zu negativem Wertverlust führen. Bei fehlenden Angaben wird kein Fahrzeugwert geraten.
+
+Unter Kosten & Statistik die Kostenbasis umschalten: Anschaffung einmal im Kaufjahr (bisheriger Standard), Wertverlust im gewählten Zeitraum statt Anschaffung, oder nur laufende Kosten. Der Fahrzeug-Kostenschalter für Anschaffung gilt auch für Wertverlust. Fehlende Bewertung wird sichtbar gemeldet; keine doppelte Erfassung. Pro-km-Wert basiert auf den erfassten Tankkilometern.
 
 ## Tests
 
