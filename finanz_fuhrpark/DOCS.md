@@ -1,4 +1,4 @@
-# Installation – V2.0.1 (fiktive Testdaten)
+# Installation – V2.1.0 (OEM, Kennzeichen und Buchungsabgleich)
 
 1. In Home Assistant: Einstellungen → Apps (früher Add-ons) → App-Store → Drei-Punkte-Menü → Repositorys. `https://github.com/Hannes925/Finanz-und-Fuhrpark-HA` hinzufügen.
 2. Die App „Finanz und Fuhrpark“ auswählen und installieren. Home Assistant baut das Image lokal; dazu muss der Rechner die Containerregistry und Paketserver erreichen können.
@@ -9,7 +9,7 @@ Bei neuen Versionen prüft der App-Store auf Updates. Vor dem Update eine versch
 
 ## Testdaten nach einem Update neu laden
 
-Ein Update löscht oder ändert keine gespeicherten Buchungen oder Fahrzeuge. Bei einem noch als Demo markierten Datenbestand kannst du unter Einstellungen → Backup & Export → Datenbestand verwalten auf „Neue fiktive Testdaten laden“ drücken. Vorher sichern: Diese Funktion ersetzt nach deiner Bestätigung den gesamten Testdatenbestand inklusive manueller Änderungen. Nach Import echter Buchungen oder Löschung der Testdaten ist die Schaltfläche nicht verfügbar.
+Ein Update ersetzt keinen Datenbestand. Neue Felder werden bei Bedarf ergänzt, ohne bestehende Buchungen, Fahrzeuge, Lagerbestände oder Einkäufe zu löschen. Die alten Daten bleiben beim ersten Öffnen auch in der SQLite-Datei unverändert. Bei einem noch als Demo markierten Datenbestand kannst du unter Einstellungen → Backup & Export → Datenbestand verwalten auf „Neue fiktive Testdaten laden“ drücken. Vorher sichern: Diese Funktion ersetzt nach deiner Bestätigung den gesamten Testdatenbestand inklusive manueller Änderungen. Nach Import echter Buchungen oder Löschung der Testdaten ist die Schaltfläche nicht verfügbar.
 
 ## Datensicherheit
 
@@ -20,8 +20,20 @@ Ein Update löscht oder ändert keine gespeicherten Buchungen oder Fahrzeuge. Be
 - Testdaten entfernen: erst Sicherung anlegen, dann Einstellungen → Backup & Export → Alle Buchungen und Fuhrparkdaten entfernen. Konten/Kategorien bleiben bestehen. Diese Funktion löscht auch echte Daten, falls solche importiert wurden. Mit Testdaten starten; keine echten Daten bis der Home-Assistant-Test erfolgreich war.
 - Updates: Nach neuen Versionen im App-Store suchen und aktualisieren. Vorher sichern. Bei einem Wechsel von einer lokal installierten App zur Repository-App ist eine Migration per verschlüsselter Sicherung erforderlich.
 
+## Neuerungen V2.1
+
+- Fahrzeuge bearbeiten: Anschaffungsdatum und Preis; Kostenarten individuell einschalten. Anschaffung zählt einmal im Kaufjahr. Wartung/Reparatur und Materialkosten separat filterbar.
+- Pickerl durchgeführt: Prüfdatum, Kilometer, Kosten und nächsten Fälligkeitsmonat manuell angeben. Historie unter Wartung; Löschen stellt die vorherige Fälligkeit wieder her, sofern kein manueller Termin gesetzt wurde.
+- Kennzeichen: Fahrzeuge zuordnen, Beiträge manuell oder aus einer Kontobuchung übernehmen. Aufteilung gleichmäßig, nach erfassten Jahreskilometern, Prozenten oder auf ein Fahrzeug; Anteile werden pro Zahlung gespeichert. Motorbezogene Steuer kann als Teilbetrag separat angegeben werden. Historische direkt erfasste Versicherungsbeträge werden nicht automatisch umgebucht. Doppelerfassung vermeiden.
+- Buchungsabgleich: Ausgaben mit exakt gleichem Betrag und standardmäßig sieben Tagen Abstand. Vorschläge auch nach späteren Importen; eindeutige Treffer gesammelt bestätigen, mehrdeutige einzeln prüfen. Manuell ist eine Zuordnung außerhalb des Zeitfensters möglich. Ein Vorgang und eine Buchung können nur je einmal verknüpft sein. Änderungen/Löschungen werden im Abgleich als zu prüfende Verknüpfungen angezeigt. Es werden keine neuen Finanzbuchungen erzeugt.
+- Wartung: Nur zugeordnete Standard-Serviceteile (Öl-, Luft-, Innenraum-, Diesel-/Kraftstofffilter für Diesel, Ölablassschraube, Motoröl) werden vorgegeben. Zusätzliche Teile suchen, Fahrzeugfilter umschalten, Alternative und Menge wählen. Beim Speichern werden Fahrzeugzuordnungen ergänzt. Lageränderungen werden zuerst vollständig geprüft.
+- Ersatzteile: OEM-Hauptnummer, alternative OEM-Nummern, Zubehörhersteller und -artikelnummern, Variantenbestand, Mindestbestand. Bestehende Teile bleiben eigenständige Stämme; alte Freitext-Alternativen und unbekannte Hersteller bleiben erhalten. Keine ungeprüfte Zusammenführung oder Zuordnung alter Einkäufe. Pro Wartung kann je OEM-Stamm eine Variante mit Menge erfasst werden.
+- OEM-Details: Einkaufschronik mit Händler, Variante, Datum, Menge, Einzelpreis, Bestellung, Rechnung, Versandkosten und Rabatt. Preis für Material wird beim Einbau gespeichert; Versand/Rabatt werden bei der Bankabstimmung des Einkaufs berücksichtigt, aber nicht automatisch auf den Einbaupreis umgelegt.
+- Einkaufsliste: Mindestbestand standardmäßig 0, manuelle Vormerkmenge, Nachbestellmenge, geschätzte Kosten und Händlervorschlag aus den letzten bekannten Preisen je Händler/Variante. Keine Livepreise.
+- Export: Neue Felder in Zusatzblättern; vollständige verschlüsselte JSON-Sicherung enthält alle Daten.
+
 ## Tests
 
-Fixture: 4 fiktive Konten, 772 Buchungszeilen, 92 Umbuchungspaare, 3 fiktive Fahrzeuge, 48 Tankvorgänge, 15 Wartungen/Reparaturen, 24 Ersatzteile, 27 Einkäufe, 6 Wartungspläne, 9 weitere Kosten. Alle Angaben erfunden.
+Fixture: 4 fiktive Konten, 796 Buchungszeilen, 92 Umbuchungspaare, 3 fiktive Fahrzeuge, 48 Tankvorgänge, 15 Wartungen/Reparaturen, 60 OEM-Stämme, 40 alternative OEM-Nummern, 150 Zubehöralternativen, 300 Einkäufe, 10 zusätzliche fiktive Händler, 6 Wartungspläne und 9 weitere Kosten sowie ein Kennzeichenbeitrag. Alle Angaben erfunden. Die Testdatei kann auch separat als verschlüsselte Sicherung heruntergeladen werden, ohne den aktuellen Bestand zu ändern.
 
-Automatisierte Domänen- und HTTP/SQLite-Tests bestanden. Der echte Docker-Build auf ARM64 und die Anzeige im Home-Assistant-Ingress müssen noch am Raspberry Pi getestet werden. Insbesondere CSV/XLSX-Import und -Export sowie Touch-Bedienung prüfen.
+Automatisierte Domänen-, Migrations-, Template- und HTTP/SQLite-Tests bestanden. Der echte Docker-Build auf ARM64 und die Anzeige im Home-Assistant-Ingress müssen noch am Raspberry Pi getestet werden. Insbesondere CSV/XLSX-Import und -Export sowie Touch-Bedienung prüfen.
