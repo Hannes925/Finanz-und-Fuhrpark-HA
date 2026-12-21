@@ -1,3 +1,11 @@
+# 2.5.0 – Sammelbearbeitung, Teileimport und Schraubensätze
+
+- Buchungen nach Text, Betrag und Datum (exakt oder Bereich), Konto, Kategorien und Fuhrparkzuordnung filtern. Spalten sortieren und alle Treffer über die Anzeigegrenze hinaus auswählen.
+- Kategoriezuweisung mit optionalen Regeln für identische Buchungstexte. Fuhrparkabgleich für die Auswahl mit globaler Eindeutigkeitsprüfung. Letzte Sammelaktion je Typ innerhalb der Sitzung rückgängig machen.
+- CSV/XLSX-Import mit Fahrzeugzuordnungen, Vorschau, manueller Zuordnung unbekannter Namen und Stücklisten für Schrauben.
+- Schraubensätze in OEM-Details öffnen oder bei Wartung vollständig verbrauchen. Geöffnete Bestände je Satz getrennt, Restmengen und Rückverweise.
+- Freiwillige neue Demo mit Motointegrator und AUTODOC, je 20 Positionen inklusive Lager, Fremdteilen und Elternfahrzeug. Bestehende Daten werden beim Update nicht ersetzt.
+
 # 2.4.0 – Versicherung und Tankungen zuordnen
 
 - Versicherung → Auto sowie Auto → Tanken / Kraftstoff grenzen den Buchungsabgleich ein. Bereits verknüpfte Buchungen bleiben zugänglich, auch nach Kategorieänderungen.
