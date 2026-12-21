@@ -1,3 +1,11 @@
+# 2.7.0 – Werkstattansicht mit optionaler Finanz-PIN
+
+- Nach der Anmeldung mit dem bestehenden App-Passwort öffnet sich der Fuhrpark.
+- Einstellungen → Finanz-PIN zum Einrichten, Ändern und Deaktivieren. Keine voreingestellte PIN.
+- Bei aktivem Sichtschutz erfordern Finanzen, Buchungsabgleich und Einstellungen einschließlich Backup und Export eine Freigabe. Die Rückkehr in den normalen Fuhrpark beendet die Freigabe in dieser Ansicht.
+- Bei Kennzeichen sind Zahlungsnotizen ausgeblendet. Das Übernehmen einer Kontobuchung und Bearbeiten von Beiträgen erfordern eine einmalige Freigabe. Fahrzeugkosten und Bestellungen bleiben sichtbar.
+- Kein separates Benutzerkonto und keine zusätzliche Verschlüsselung. Das bisherige App-Passwort kann die Ansicht bei vergessener PIN entsperren.
+
 # 2.6.0 – Importvorlagen und Vollbetankungen
 
 - Einstellungen → Import bietet für Buchungen, Tankungen und Ersatzteile jeweils eine leere Excel- und CSV-Vorlage. Vorlagen für Tankungen und Ersatzteile auch in den jeweiligen Fuhrparkansichten.
