@@ -1,3 +1,12 @@
+# 2.3.0 – Sammelbestellungen und lernender Buchungsabgleich
+
+- Bestellkopf mit mehreren Positionen, Fahrzeug- oder Lagerzuordnung, Fremdpositionen ohne Stamm/Lager, Liefermengen, Retouren, Storno, Versand/Rabatt mit centgenauer Aufteilung, Händlergutschriften und Auslagenerstattungen.
+- Einkaufspreise und eigene Wareneingänge bleiben mit OEM-Stamm und Alternativen verzahnt. Versand/Rabatt werden auf Bestellungsebene zugeordnet, nicht auf den Einzelpreis im Lager aufgeschlagen. Historische Einkäufe unverändert, ggf. nach Händler, Bestellnummer und Datum zusammengefasst. Bestehende einzeln verknüpfte Einkäufe bleiben getrennt.
+- Abgleich auf Bestellebene statt einzelner Ersatzteile. Exakter Betrag, einstellbare Datumstoleranz, Punktbewertung für Text und Referenzen, lokal gespeicherte Regeln aus bestätigten Zuordnungen. Mehrdeutige Treffer nur manuell; Automatik optional, nur bei hoher Punktzahl und Referenz oder bestätigter Regel. Manuelle Teilzahlungen und positive Gutschriften/Rückzahlungen. Keine neuen Bankbuchungen. Änderungsprotokoll; Verknüpfung aufheben ohne Löschen der Buchungen.
+- Fiktive Demo: 1.097 Buchungszeilen, 92 Umbuchungspaare, 3 Fahrzeuge, 80 Tankungen, 33 Wartungs-/Reparatureinträge, 9 Wartungspläne, 60 OEM-Stämme, 150 Alternativen, 300 historische Einkäufe plus 48 neue Sammelbestellungen mit 192 Positionen (32 Fremdteile), 13 Versicherungsbeiträge, Retouren, Teilzahlungen, Gutschriften und Rückzahlungen.
+- Testdaten werden beim Update nicht eingespielt. Separater Demo-Reset oder verschlüsselter Testbackup-Download. Neue Exporte für Bestellungen und Abgleichprotokoll.
+- Automatisierte Domänen-, UI-Markup- und echte HTTP/SQLite-Tests. Kein Test auf tatsächlichem Home Assistant/Raspberry Pi oder in einer vollständigen Browser-Engine.
+
 # 2.2.0 – Datumseingabe und altersabhängiger Fahrzeugwert
 
 - Alle Datums- und Monatsfelder in Bearbeitungsdialogen: direkte Eingabe (TT.MM.JJJJ / MM.JJJJ, auch ohne Punkte) sowie Auswahl von Jahr, Monat und Tag. Ungültige Kalenderdaten werden zurückgewiesen. Speicherung unverändert im ISO-Format.
