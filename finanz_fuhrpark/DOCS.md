@@ -1,4 +1,4 @@
-# Installation – V2.5.0
+# Installation – V2.6.0
 
 1. In Home Assistant: Einstellungen → Apps (früher Add-ons) → App-Store → Drei-Punkte-Menü → Repositorys. `https://github.com/Hannes925/Finanz-und-Fuhrpark-HA` hinzufügen.
 2. Die App „Finanz und Fuhrpark“ auswählen und installieren. Home Assistant baut das Image lokal; dazu muss der Rechner die Containerregistry und Paketserver erreichen können.
@@ -83,3 +83,14 @@ Für den kompletten Verbrauch den Satz in der Wartung auswählen. Bei Einzelverb
 ## Neue Testfälle
 
 In der neuen Demo unter Bestellungen TEST-MI-2026-001 und TEST-AD-2026-002 auswählen. Die Beispielpreise sind erfunden. Motointegrator ist vollständig zugeordnet, AUTODOC enthält zwei separate Abbuchungen, eine Retoure und eine ausstehende Lieferung. Der Honda Jazz ist das Elternfahrzeug. Fremdteile bleiben ausschließlich in den Bestellungen. Die Demo wird beim Update nicht automatisch geladen.
+
+
+## V2.6 – Importvorlagen
+
+Unter Einstellungen → Import gibt es pro Liste eine Excel- und CSV-Vorlage mit Kopfzeile. Die erste Datenzeile ist Zeile 2. Datumsformat TT.MM.JJJJ. CSV mit Semikolon als Trennzeichen und UTF-8 verwenden.
+
+- Buchungen pro Konto importieren. Ausgaben negativ eintragen. ID und laufender Kontostand sind optional.
+- Tankungen pro Fahrzeug unter Fuhrpark → Tanken importieren. Datum, Kilometerstand, Liter und Literpreis sind Pflichtfelder. Strecke und Wartung sind optional. Für Vollbetankungen „Ja“, für Teilbetankungen „Nein“ auswählen. Auch 1/0 und Wahr/Falsch werden erkannt. Für fehlende Werte und alte Listen ohne Spalte gilt das Kontrollkästchen im Dialog, standardmäßig Teilbetankung. Ungültige Werte werden mit Zeilennummer gemeldet und übersprungen. Verbrauch wird zwischen zwei Vollbetankungen inklusive dazwischen getankter Mengen berechnet.
+- Ersatzteile unter Fuhrpark → Ersatzteile importieren. Dieselbe Vorlage gilt für Schrauben und Sätze. Mehrere Fahrzeuge oder Stücklisten mit Semikolon innerhalb eines CSV-Felds in doppelte Anführungszeichen setzen.
+
+Bestehende Tankungen werden beim Update nicht geändert. Ein erneuter Import überschreibt keine erkannten Duplikate. Zum Korrigieren einzelner Vollbetankungen den vorhandenen Eintrag bearbeiten.
