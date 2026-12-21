@@ -1,3 +1,12 @@
+# 2.1.0 – OEM-Stämme, Fahrzeugkosten und Buchungsabgleich
+
+- Additive Erweiterung ohne Löschen bestehender Daten; Testdaten nur bei Erststart oder ausdrücklich bestätigtem Demo-Reset, alternativ separater Testbackup-Download.
+- Anschaffung, Kostenarten, Pickerl-Historie, Kennzeichen und gespeicherte Versicherungsaufteilung.
+- Finanz/Fuhrpark-Abgleich mit einstellbarer Datumstoleranz und Schutz vor mehrfachen Zuordnungen.
+- Wartungsmaske mit Standardteilen und gefilterter OEM-/Zubehörsuche, Mengen und automatischer Fahrzeugzuordnung.
+- OEM-Alternativen, Zubehörartikel, getrennte Variantenbestände, Mindestbestand, Einkaufshistorie, Einkaufsliste mit historischen Händlervorschlägen.
+- Erweiterte fiktive Fixtures; neue Domänen- und API-Migrationstests. Kein echter ARM64- oder Browser-End-to-End-Test in dieser Umgebung.
+
 # 2.0.1 – Vollständig fiktive Testdaten
 
 - Neue Musterkonten, Kategorien, Beträge, Texte und Umbuchungen ohne Bezug zu echten Finanzdaten.
