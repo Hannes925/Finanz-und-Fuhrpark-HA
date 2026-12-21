@@ -1,3 +1,11 @@
+# 2.2.0 – Datumseingabe und altersabhängiger Fahrzeugwert
+
+- Alle Datums- und Monatsfelder in Bearbeitungsdialogen: direkte Eingabe (TT.MM.JJJJ / MM.JJJJ, auch ohne Punkte) sowie Auswahl von Jahr, Monat und Tag. Ungültige Kalenderdaten werden zurückgewiesen. Speicherung unverändert im ISO-Format.
+- Fahrzeug: Baujahr, optionale Erstzulassung, degressive geschätzte Wertberechnung ab Anschaffung, jährliche Rate, Mindestrestwert und datierte manuelle Bewertung.
+- Statistikmodi: Ausgaben inkl. Anschaffung, Kosten inkl. geschätztem Wertverlust, nur laufende Kosten. Kein Doppelzählen. Periodenwertverlust, Wertverlust/km, geschätzter aktueller Wert und Verlust der nächsten 12 Monate.
+- Fahrzeugexport erweitert. Fiktive Demo-Fahrzeuge mit Baujahren; aktive Daten werden beim Update nicht ersetzt. Bestehende Fahrzeuge erhalten keine erfundenen Baujahre.
+- Regressionstests für Kalender, Schaltjahre, ISO-Speicherung, Wertberechnung, Jahresabgleich und Kostenmodi; Korrekturen aus 2.1.1 bleiben erhalten.
+
 # 2.1.1 – Darstellung der Fuhrpark-Menüs korrigiert
 
 - Einkaufsliste, Kennzeichen und Buchungsabgleich werden wieder als Bedienoberfläche dargestellt statt als JavaScript-Ausdruck.
