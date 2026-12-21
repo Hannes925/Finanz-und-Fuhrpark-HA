@@ -1,3 +1,9 @@
+# 2.1.1 – Darstellung der Fuhrpark-Menüs korrigiert
+
+- Einkaufsliste, Kennzeichen und Buchungsabgleich werden wieder als Bedienoberfläche dargestellt statt als JavaScript-Ausdruck.
+- Regressionstest prüft die tatsächlichen Panel-Elemente und ihre Bedienelemente.
+- Keine Änderung am Datenformat, an Testdaten oder am Speicherverhalten.
+
 # 2.1.0 – OEM-Stämme, Fahrzeugkosten und Buchungsabgleich
 
 - Additive Erweiterung ohne Löschen bestehender Daten; Testdaten nur bei Erststart oder ausdrücklich bestätigtem Demo-Reset, alternativ separater Testbackup-Download.
