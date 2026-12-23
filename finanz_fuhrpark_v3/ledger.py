@@ -28,7 +28,7 @@ REQUIRED = dict(
     plates="name",
     fuel="car date litres rate",
     service="car date name",
-    parts="name oem",
+    parts="name",
     orders="name date items",
     accounts="name start",
     categories="name",
@@ -139,6 +139,11 @@ def normalize(db, k, value, id):
         all(v.get(f) for f in REQUIRED[k].split()),
         "Bitte alle Pflichtfelder ausfüllen.",
     )
+    if k == "parts":
+        check(
+            v["oem"] or v["variants"],
+            "OEM-Nummer oder Hersteller mit Artikelnummer angeben.",
+        )
     if k == "cars":
         check(
             not v["picker"] or re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", v["picker"]),
@@ -189,6 +194,11 @@ def put(db, s, k, value, internal=False):
                 "Umbuchungen als Paar löschen und neu anlegen.",
             )
     v, refs = normalize(db, k, value, id)
+    if k == "fuel" and not internal and not old:
+        check(
+            v["km"] > 0 and int(v["km"]) == v["km"],
+            "Kilometerstand in ganzen Kilometern eingeben.",
+        )
     if k == "tx" and old and not internal:
         check(
             v["bankId"] == decode(s, old)["bankId"],

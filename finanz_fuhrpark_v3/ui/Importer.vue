@@ -26,8 +26,43 @@ function template(format: string) {
 }
 function apply() {
   run(async () => {
-    if (!file.value || (props.kind !== 'parts' && !target.value))
+    if (
+      !file.value ||
+      (!['parts', 'orders'].includes(props.kind) && !target.value)
+    )
       throw Error('Ziel und Datei auswählen.');
+    if (props.kind === 'orders') {
+      const input = { kind: 'orders', file: await fileData(file.value) };
+      const summary = (r: any) =>
+        r.added +
+        (r.added === 1 ? ' Bestellung · ' : ' Bestellungen · ') +
+        r.positions +
+        (r.positions === 1 ? ' Position · ' : ' Positionen · ') +
+        r.created +
+        (r.created === 1 ? ' neuer Artikel · ' : ' neue Artikel · ') +
+        r.foreign +
+        (r.foreign === 1 ? ' Fremdposition · ' : ' Fremdpositionen · ') +
+        r.skipped +
+        (r.skipped === 1
+          ? ' bereits vorhandene Bestellung'
+          : ' bereits vorhandene Bestellungen');
+      const preview = await call('import', { ...input, preview: true });
+      if (!preview.added) {
+        message.value = summary(preview);
+        return;
+      }
+      if (
+        !confirm(
+          summary(preview) +
+            '\n\nBestellungen übernehmen und Lagerbestand erhöhen?',
+        )
+      )
+        return;
+      const result = await call('import', input);
+      await load(['parts', 'orders']);
+      message.value = summary(result);
+      return;
+    }
     if (
       !confirm(
         'Datei übernehmen? Vorher eine Sicherung erstellen. Buchungen ohne Bank-ID können doppelt importiert werden.',
@@ -60,7 +95,7 @@ function apply() {
         Fahrzeugnamen mit Semikolon trennen. Bestehende OEM-Nummern werden
         übersprungen. Stücklisten werden als Text übernommen.
       </p>
-      <label v-if="kind !== 'parts'"
+      <label v-if="kind === 'fuel' || kind === 'tx'"
         >{{ kind === 'fuel' ? 'Fahrzeug' : 'Zielkonto'
         }}<select v-model="target">
           <option
@@ -71,13 +106,25 @@ function apply() {
           </option>
         </select></label
       >
+      <p v-if="kind === 'orders'">
+        Eine Zeile pro Position. Lieferant, Bestellnummer und Datum in jeder
+        Zeile wiederholen. Versand und Rabatt zählen einmal pro Bestellung.
+      </p>
+      <p v-if="kind === 'orders'">
+        Fehlende Artikel werden über OEM- oder Artikelnummer mit Bezeichnung
+        angelegt. Fahrzeug leer lassen für Lagerteile. „Für wen“ ist nur für
+        Mitbestellungen ohne Lagerzugang. Vorhandene Bestellungen werden
+        übersprungen.
+      </p>
       <input
         aria-label="Importdatei"
         type="file"
         accept=".xlsx,.csv"
         @change="file = ($event.target as HTMLInputElement).files?.[0]"
       />
-      <button :disabled="busy || !file" @click="apply">Importieren</button>
+      <button :disabled="busy || !file" @click="apply">
+        {{ kind === 'orders' ? 'Vorschau prüfen' : 'Importieren' }}
+      </button>
     </div>
   </details>
 </template>

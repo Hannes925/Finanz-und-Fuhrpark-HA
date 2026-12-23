@@ -197,7 +197,7 @@ function bulk() {
     <button @click="edit(undefined, 'transfer')">Umbuchung</button
     ><button @click="extra = !extra"><SlidersHorizontal />Filter</button>
   </div>
-  <Importer v-if="['tx', 'fuel', 'parts'].includes(k)" :kind="k" />
+  <Importer v-if="['tx', 'fuel', 'parts', 'orders'].includes(k)" :kind="k" />
   <div class="search">
     <Search /><input placeholder="Suchen …" v-model="query" /><button
       v-if="query"

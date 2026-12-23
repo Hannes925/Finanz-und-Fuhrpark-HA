@@ -112,7 +112,10 @@ const init: Row = {
   full: true,
   fuel: true,
   insurance: true,
-  km: k === 'cars' || !find('cars', selected.value) ? 0 : km(find('cars', selected.value)!),
+  km:
+    k === 'cars' || !find('cars', selected.value)
+      ? 0
+      : km(find('cars', selected.value)!),
 };
 const row = ref<Row>(
   props.item
@@ -126,6 +129,12 @@ const row = ref<Row>(
       ),
 );
 const d = row.value;
+const newFill = k === 'fuel' && !props.item;
+if (newFill) d.km = '';
+const lastKm = computed(() => {
+  const c = find('cars', d.car);
+  return c ? km(c) : 0;
+});
 for (const [n, , t] of form) if (t === 'money') d[n] = price(d[n] || 0);
 if (k === 'parts') {
   d.cars ??= [];
@@ -193,6 +202,28 @@ const total = computed(() => {
 });
 function submit() {
   run(async () => {
+    if (newFill) {
+      if (!Number.isInteger(d.km) || d.km <= 0)
+        throw Error('Bitte den Kilometerstand in ganzen Kilometern eingeben.');
+      if (lastKm.value && d.km <= lastKm.value) {
+        const reason =
+          d.km === lastKm.value
+            ? 'entspricht dem bisherigen Stand'
+            : 'liegt unter dem bisherigen Stand';
+        if (
+          !confirm(
+            'Der eingegebene Kilometerstand (' +
+              fmt(d.km) +
+              ' km) ' +
+              reason +
+              ' von ' +
+              fmt(lastKm.value) +
+              ' km. Tankung trotzdem speichern?',
+          )
+        )
+          return;
+      }
+    }
     await save(k, value());
     emit('close');
   });
@@ -248,15 +279,21 @@ function calc() {
             <input
               v-else-if="t === 'num'"
               type="number"
-              step="any"
-              min="0"
+              :step="newFill && n === 'km' ? 1 : 'any'"
+              :min="newFill && n === 'km' ? 1 : 0"
+              :required="newFill && n === 'km'"
+              :placeholder="
+                newFill && n === 'km' && lastKm
+                  ? 'Bisher ' + fmt(lastKm) + ' km'
+                  : undefined
+              "
               v-model.number="d[n]"
             />
             <input
               v-else
               :type="['date', 'month'].includes(t) ? t : 'text'"
               v-model="d[n]"
-              :required="['name', 'date', 'start', 'oem', 'amount'].includes(n)"
+              :required="['name', 'date', 'start', 'amount'].includes(n)"
             />
           </label>
         </div>

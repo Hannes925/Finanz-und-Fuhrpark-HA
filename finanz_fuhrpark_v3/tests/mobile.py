@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
 
         p.goto(url)
         p.wait_for_selector("input[autocomplete=new-password]")
-        p.select_option("select","demo")
+        p.select_option("select", "demo")
         for i, v in enumerate(["sample-password"] * 2 + ["4321"] * 2):
             p.locator("input[type=password]").nth(i).fill(v)
         click("Einrichten")
@@ -84,10 +84,47 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
                 click("Abbrechen")
         click("Tanken")
         click("Tankung")
+        field = p.get_by_label("Kilometerstand", exact=True)
+        assert not field.input_value() and not field.evaluate("(e)=>e.checkValidity()")
+        field.fill("90000")
         p.get_by_label("Liter", exact=True).fill("41")
         p.get_by_label("Preis pro Liter (€)").fill("1.50")
+        warnings = []
+
+        def decline(d):
+            warnings.append(d.message)
+            d.dismiss()
+
+        p.once("dialog", decline)
+        click("Speichern")
+        assert "entspricht" in warnings[0]
+        field.fill("89999")
+        p.once("dialog", decline)
+        click("Speichern")
+        assert "unter dem" in warnings[1]
+        field.fill("91000")
         click("Speichern")
         p.locator(".sheet").wait_for(state="detached")
+        click("Bestellungen")
+        p.get_by_text("Import und Vorlagen").click()
+        p.set_input_files(
+            "input[type=file]",
+            dict(
+                name="kauf.csv",
+                mimeType="text/csv",
+                buffer="Datum;Bestellnummer;Lieferant;OEM-Nummer;Bezeichnung;Menge;Einzelpreis\n2026-01-01;ABC;Testhandel;Q777;Testteil;3;2,44".encode(),
+            ),
+        )
+        p.once("dialog", decline)
+        with p.expect_event("dialog"):
+            click("Vorschau prüfen")
+        assert "1 neuer Artikel" in warnings[-1]
+        assert not p.get_by_text("Testhandel", exact=True).count()
+        p.once("dialog", lambda d: d.accept())
+        click("Vorschau prüfen")
+        p.get_by_text("Testhandel", exact=True).wait_for()
+        click("Ersatzteile")
+        p.get_by_text("Q777 · Testteil", exact=True).wait_for()
         click("Finanzen")
         p.fill(".overlay input", "4321")
         click("Entsperren")

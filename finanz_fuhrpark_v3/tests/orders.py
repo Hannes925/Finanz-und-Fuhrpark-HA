@@ -1,0 +1,113 @@
+from pathlib import Path
+import tempfile, sys, os, base64, io
+from fastapi.testclient import TestClient
+from openpyxl import load_workbook
+from datetime import datetime
+
+folder = tempfile.TemporaryDirectory()
+os.environ.update(FF_LOCAL="1", FF_DIR=folder.name)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import main
+
+with TestClient(main.app, client=("127.0.0.1", 1)) as c:
+
+    def send(action, status=200, **body):
+        r = c.post("/api/" + action, json=body)
+        assert r.status_code == status, (r.status_code, r.text[:300])
+        return r.json()
+
+    token = send("setup", password="testpass", pin="1234")["token"]
+    c.headers["authorization"] = "Bearer " + token
+
+    def read():
+        return send("list", kinds=["parts", "orders"])
+
+    def load(data, preview=False, status=200):
+        return send(
+            "import",
+            status,
+            kind="orders",
+            file=base64.b64encode(data).decode(),
+            preview=preview,
+        )
+
+    a, b = [
+        send("save", kind="cars", value={"name": name})["id"]
+        for name in ("Wagen A", "Wagen B")
+    ]
+    send(
+        "save",
+        400,
+        kind="fuel",
+        value=dict(car=a, date="2026-02-01", litres=22, rate=1.6),
+    )
+    old = send(
+        "save",
+        kind="parts",
+        value=dict(
+            name="Filter",
+            cars=[a],
+            stock=2,
+            oem="OE-001",
+            aliases="B20; OE 123",
+            minimum=2,
+        ),
+    )
+
+    def tpl(fmt):
+        return c.post("/api/template", json={"kind": "orders", "format": fmt}).content
+
+    w = load_workbook(io.BytesIO(tpl("xlsx")))
+    for i in range(20):
+        w.active.append(
+            [
+                "AUTODOC",
+                "0001",
+                datetime(2026, 1, 1),
+                "oe-123" if i % 2 else "OE9",
+                "Neu" if i % 2 == 0 else "Filter",
+                "Bosch",
+                "X" + str(i % 2),
+                2,
+                "3,40",
+                "Wagen B" if i != 19 else "",
+                "Gast" if i == 19 else "",
+                "4,99",
+                1,
+            ]
+        )
+    w.active.append(
+        ["Motointegrator", "0001", "01.02.2026", "", "Bremse", "ATE", "007", 1, 22.15]
+    )
+    out = io.BytesIO()
+    w.save(out)
+    before = read()
+    summary = load(out.getvalue(), True)
+    assert read() == before
+    assert summary == dict(added=2, created=2, positions=21, foreign=1, skipped=0), (
+        summary
+    )
+    assert load(out.getvalue()) == summary
+    snap = read()
+    assert len(snap["parts"]) == 3
+    assert snap["parts"][0]["cars"] == [a, b] and snap["parts"][0]["stock"] == 20
+    assert snap["parts"][1]["stock"] == 20
+    order = snap["orders"][0]
+    assert order["discount"] == 100 and order["shipping"] == 499
+    assert not order["items"][-1]["part"]
+    assert load(out.getvalue())["skipped"] == 2 and read() == snap
+    csv = tpl("csv") + "Firma;ABC;01.02.2026;OE-900;Bremse;ATE;007;3;31,85\n".encode()
+    assert load(csv)["created"] == 0
+    assert read()["parts"][-1]["oem"] == "OE-900"
+    snap = read()
+    bad = (
+        tpl("csv")
+        + b"Firma;D;01.01.2026;X2;Teile;M;X2;1;2\nFirma;D;01.01.2026;X3;Andere;M;X3;2;3;FalscherName"
+    )
+    assert "Zeile 3" in load(bad, status=400)["error"]
+    assert read() == snap
+    send("delete", kind="orders", value=order)
+    assert read()["parts"][0]["stock"] == 2
+    print(
+        "PASS 20 positions, CSV, XLSX, OEM, aliases, new articles, shipping, stock, vehicles, foreign, idempotent retry, rollback, undo, missing km"
+    )

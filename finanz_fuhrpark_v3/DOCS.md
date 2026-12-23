@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.1.0
+# Finanz und Fuhrpark 3.1.1
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.0. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.1. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -10,6 +10,15 @@ Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die 
 2. App starten. Die Einrichtung bietet erfundene Testdaten, ein leeres Girokonto oder die Wiederherstellung einer verschlüsselten 3.1-Sicherung. Standard ist ein leeres Girokonto. Die Testdaten werden nur auf Wunsch eingerichtet. Für den Umstieg von Demo auf echte Daten eine separate leere Installation verwenden oder die ausschließlich für Tests verwendete Installation nach Sicherung neu einrichten.
 3. App-Passwort und vierstellige Finanz-PIN festlegen. Beide sicher verwahren. Ohne PIN ist der Zugriff auf die Finanzen nur über eine vorhandene 3.1-Sicherung mit eigenem Sicherungspasswort in einer frischen Installation möglich.
 4. Zum Sichern unter Finanzen → Sicherung ein separates Passwort wählen und die heruntergeladene JSON-Datei geschützt verwahren. Die Datei enthält beide Bereiche.
+
+## Bestellimport und Tankungen
+
+Unter Fuhrpark → Bestellungen → Import und Vorlagen gibt es CSV und Excel. Pro Position eine Zeile eintragen, auch bei einer Sammelbestellung. Lieferant, Bestellnummer und Datum müssen in jeder Zeile derselben Bestellung übereinstimmen. Menge und Einzelpreis sind Pflicht. Versand und Rabatt als positive Gesamtbeträge einmal pro Bestellung angeben. Identisch wiederholte Werte zählen nur einmal.
+
+- OEM-Nummer oder Artikelnummer angeben. Hauptnummer und alternative OEM-Nummern werden berücksichtigt. Bei Artikelnummern gilt die Kombination mit dem Hersteller, ersatzweise dem Lieferanten. Fehlt die OEM-Nummer, bleibt sie offen. Für neue Artikel eine Bezeichnung eintragen. Der Mindestbestand beginnt bei 0.
+- Fahrzeugname genau wie im Fuhrpark eintragen oder für Lagerware leer lassen. Bisherige Fahrzeugzuordnungen bleiben bestehen. Für Mitbestellungen „Für wen“ ausfüllen und Fahrzeug leer lassen. Diese Positionen bleiben ausschließlich in der Bestellung.
+- Die Vorschau speichert noch nichts. Erst bestätigen, wenn die angezeigten Mengen plausibel sind. Lagerbestände erhöhen sich sofort um die importierten Mengen. Das gilt auch für historische Bestellungen. Vorhandene Bestellungen desselben Lieferanten mit gleicher Bestellnummer werden komplett übersprungen. Fehler führen zum Abbruch der gesamten Datei.
+- Neue Tankungen benötigen einen positiven Kilometerstand in ganzen Kilometern. Ein gleicher oder niedrigerer Stand kann bei historischen Tankungen nach Bestätigung gespeichert werden.
 
 ## Bedienung
 

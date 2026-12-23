@@ -6,7 +6,10 @@ from openpyxl.utils.datetime import from_excel
 from vault import b64, un64, derive, seal, unpack, check
 from ledger import rows, put, FIELDS, FIN, key
 
+from order_import import HEADER, import_orders
+
 HEAD = {
+    "orders": HEADER,
     "tx": "ID;Datum;Buchungstext;Betrag;Hauptkategorie;Unterkategorie;Verwendungszweck",
     "fuel": "Datum;Kilometerstand;Strecke;Liter;Literpreis EUR;Voll getankt;Wartung",
     "parts": "Bezeichnung;Kategorie;Teilenummer;Zubehörnummer;Abmessungen;Einbauposition;PR-Nummern;Lagerbestand;Fahrzeuge;Einzelpreis;Stückliste;Satzstatus;Vergleichsnummern",
@@ -53,6 +56,15 @@ def template(kind, fmt):
         return ("\ufeff" + HEAD[kind] + "\r\n").encode()
     wb = Workbook()
     wb.active.append(HEAD[kind].split(";"))
+    if kind == "orders":
+        from openpyxl.utils import get_column_letter
+
+        for i, col in enumerate(HEAD[kind].split(";"), 1):
+            dim = wb.active.column_dimensions[get_column_letter(i)]
+            dim.width = max(16, len(col) + 4)
+            if col in ("Bestellnummer", "OEM-Nummer", "Artikelnummer"):
+                dim.number_format = "@"
+        wb.active.freeze_panes = "A2"
     x = io.BytesIO()
     wb.save(x)
     return x.getvalue()
@@ -103,6 +115,14 @@ def load(db, s, k, b):
         )
     header = [str(c or "").strip().lower() for c in next(table, [])]
     check(header, "Leere Datei.")
+    if k == "orders":
+        if b.get("preview"):
+            db.execute("SAVEPOINT order_preview")
+        result = import_orders(db, s, header, table, day)
+        if b.get("preview"):
+            db.execute("ROLLBACK TO order_preview")
+            db.execute("RELEASE order_preview")
+        return result
     bank = set()
     cats = {}
     cars = {}

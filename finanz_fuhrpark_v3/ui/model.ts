@@ -57,7 +57,7 @@ export const title = (k: string, x?: Row) =>
   !x
     ? 'Nicht zugeordnet'
     : k === 'parts'
-      ? [x.oem, x.name].join(' · ')
+      ? [x.oem || x.variants || 'Ohne OEM', x.name].join(' · ')
       : k === 'categories'
         ? [x.parent, x.name].filter(Boolean).join(' / ')
         : x.name || label[k];
@@ -103,7 +103,10 @@ export const section = ref('home'),
   error = ref(''),
   busy = ref(false);
 let toastTimer: ReturnType<typeof setTimeout>;
-watch(message,(v)=>{ clearTimeout(toastTimer); if(v) toastTimer=setTimeout(()=>message.value='',2400) });
+watch(message, (v) => {
+  clearTimeout(toastTimer);
+  if (v) toastTimer = setTimeout(() => (message.value = ''), 2400);
+});
 let token = '',
   epoch = 0;
 export function clear(all = false) {
@@ -144,7 +147,8 @@ export async function call(path: string, body: Row = {}) {
 export async function load(kinds: string[]) {
   const d = await call('list', { kinds });
   Object.assign(records, d);
-  if ((selected.value || kinds.includes('cars')) && !car()) selected.value = records.cars[0]?.id || '';
+  if ((selected.value || kinds.includes('cars')) && !car())
+    selected.value = records.cars[0]?.id || '';
 }
 export async function run(fn: () => Promise<void>) {
   if (busy.value) return;
@@ -158,16 +162,23 @@ export async function run(fn: () => Promise<void>) {
     busy.value = false;
   }
 }
-async function refreshParts(previous?:Row,current?:Row){
- const ids=[...new Set<string>([...(previous?.items||[]), ...(current?.items||[])].map(x=>x.part).filter(Boolean))]
- if(!ids.length)return
- const updates:Row[]=await call('parts',{ids})
- const byId=new Map(updates.map(x=>[x.id,x]))
- records.parts=records.parts.map(p=>byId.get(p.id)||p)
+async function refreshParts(previous?: Row, current?: Row) {
+  const ids = [
+    ...new Set<string>(
+      [...(previous?.items || []), ...(current?.items || [])]
+        .map((x) => x.part)
+        .filter(Boolean),
+    ),
+  ];
+  if (!ids.length) return;
+  const updates: Row[] = await call('parts', { ids });
+  const byId = new Map(updates.map((x) => [x.id, x]));
+  records.parts = records.parts.map((p) => byId.get(p.id) || p);
 }
 export async function save(kind: string, value: Row) {
   if (kind === 'transfer') {
-    const pair=await call('transfer',{value});records.tx=[...pair,...records.tx];
+    const pair = await call('transfer', { value });
+    records.tx = [...pair, ...records.tx];
   } else {
     const saved = await call('save', { kind, value });
     const list = records[kind];
@@ -175,7 +186,11 @@ export async function save(kind: string, value: Row) {
       ? list.map((x) => (x.id === saved.id ? saved : x))
       : [saved, ...list];
     if (kind === 'cars') selected.value = saved.id;
-    if (['service', 'orders'].includes(kind)) await refreshParts(list.find(x=>x.id===value.id),saved);
+    if (['service', 'orders'].includes(kind))
+      await refreshParts(
+        list.find((x) => x.id === value.id),
+        saved,
+      );
   }
   message.value = 'Gespeichert';
 }
