@@ -1,3 +1,9 @@
+# 2.7.2 – Buchungsimport und Anfangssaldo
+
+- Buchungen verwenden den vorzeichenbehafteten Betrag. CSV- und Excel-Vorlagen enthalten sieben Spalten. Alte Saldenfelder werden ignoriert.
+- Jeder Import behält Anfangssaldo und Startdatum bei. Bei historischen Daten das Startdatum prüfen.
+- Unter Konten lässt sich der Anfangssaldo aus einem bekannten Tagesendsaldo berechnen und vor dem Speichern prüfen.
+
 # 2.7.1 – Schraubensätze und Teileimport
 
 - Die Teileliste verlinkt alle zugehörigen Sätze mit der Menge je Satz. Die Satzdetails führen zu den Einzelteilen.
