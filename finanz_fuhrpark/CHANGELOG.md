@@ -1,3 +1,9 @@
+# 2.7.1 – Schraubensätze und Teileimport
+
+- Die Teileliste verlinkt alle zugehörigen Sätze mit der Menge je Satz. Die Satzdetails führen zu den Einzelteilen.
+- Gemeinsamer Import mit optionalen Spalten Satzstatus und Vergleichsnummern. Offene Mengen bleiben offen.
+- Bestehende Artikel behalten Bestand, IDs und Historie. Abweichende Stücklisten blockieren den Import. Vor dem Update sichern.
+
 # 2.7.0 – Werkstattansicht mit optionaler Finanz-PIN
 
 - Nach der Anmeldung mit dem bestehenden App-Passwort öffnet sich der Fuhrpark.
