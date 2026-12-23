@@ -89,7 +89,9 @@ In der neuen Demo unter Bestellungen TEST-MI-2026-001 und TEST-AD-2026-002 ausw�
 
 Unter Einstellungen → Import gibt es pro Liste eine Excel- und CSV-Vorlage mit Kopfzeile. Die erste Datenzeile ist Zeile 2. Datumsformat TT.MM.JJJJ. CSV mit Semikolon als Trennzeichen und UTF-8 verwenden.
 
-- Buchungen pro Konto importieren. Ausgaben negativ eintragen. ID und laufender Kontostand sind optional.
+- Buchungen pro Konto importieren. Ausgaben negativ eintragen. ID ist optional. Alte Saldenfelder werden ignoriert. Auch der erste Import lässt Anfangssaldo und Startdatum unverändert.
+- Unter Finanzen → Konten → Bearbeiten kannst du das Startdatum und den Anfangssaldo direkt ändern. Das Startdatum sollte bei einem vollständigen Import spätestens der erste Buchungstag sein.
+- Unter Konten → Anfangssaldo berechnen trägst du den Endsaldo laut Bank an einem Stichtag ein. Die App zieht alle Beträge dieses Kontos vom Startdatum bis einschließlich Stichtag ab. Prüfe, ob die Buchungen vollständig und frei von Duplikaten sind. Erst Speichern und Bestätigen übernimmt die Werte.
 - Tankungen pro Fahrzeug unter Fuhrpark → Tanken importieren. Datum, Kilometerstand, Liter und Literpreis sind Pflichtfelder. Strecke und Wartung sind optional. Für Vollbetankungen „Ja“, für Teilbetankungen „Nein“ auswählen. Auch 1/0 und Wahr/Falsch werden erkannt. Für fehlende Werte und alte Listen ohne Spalte gilt das Kontrollkästchen im Dialog, standardmäßig Teilbetankung. Ungültige Werte werden mit Zeilennummer gemeldet und übersprungen. Verbrauch wird zwischen zwei Vollbetankungen inklusive dazwischen getankter Mengen berechnet.
 - Ersatzteile unter Fuhrpark → Ersatzteile importieren. Dieselbe Vorlage gilt für Schrauben und Sätze. Mehrere Fahrzeuge oder Stücklisten mit Semikolon innerhalb eines CSV-Felds in doppelte Anführungszeichen setzen.
 
