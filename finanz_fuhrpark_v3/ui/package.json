@@ -1,0 +1,19 @@
+{
+  "name": "fuhrpark-ui",
+  "version": "3.0.0-beta.1",
+  "description": "",
+  "scripts": {
+    "build": "vue-tsc --noEmit && vite build"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "dependencies": {
+    "@lucide/vue": "^1.96.0",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8",
+    "vue": "^3.5.48",
+    "vue-tsc": "^3.4.4"
+  }
+}
