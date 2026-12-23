@@ -1,0 +1,300 @@
+"""Typed record kinds, indexed dependencies and optimistic writes."""
+
+from datetime import date
+from decimal import Decimal
+import re, secrets
+from vault import check, raw, seal, unpack
+
+FIN = {"accounts", "tx", "categories", "matches"}
+# field codes: text, date, euro cents, number, boolean, relation, list of relations
+SCHEMA = {
+    "cars": "name plate:@plates year:n km:n picker bought:d price:c fuel:b insurance:b",
+    "plates": "name",
+    "fuel": "car:@cars date:d km:n litres:n trip:n rate:n full:b note",
+    "service": "car:@cars date:d km:n name type cost:c note next:d nextKm:n items:lines",
+    "parts": "name oem info price:c aliases variants cars:*cars screws:*parts stock:n minimum:n unit",
+    "orders": "name date:d invoice shipping:c discount:c items:lines",
+    "accounts": "name start:d opening:c",
+    "categories": "name parent",
+    "tx": "account:@accounts date:d name amount:c category:@categories note bankId",
+    "matches": "tx:@tx target:target",
+}
+FIELDS = {
+    k: {f.split(":")[0]: f.split(":")[1] if ":" in f else "s" for f in v.split()}
+    for k, v in SCHEMA.items()
+}
+REQUIRED = dict(
+    cars="name",
+    plates="name",
+    fuel="car date litres rate",
+    service="car date name",
+    parts="name oem",
+    orders="name date items",
+    accounts="name start",
+    categories="name",
+    tx="account date name",
+    matches="tx target",
+)
+LINE = {
+    "part": "@parts",
+    "car": "@cars",
+    "name": "s",
+    "maker": "s",
+    "number": "s",
+    "friend": "s",
+    "qty": "n",
+    "price": "c",
+}
+
+
+def key(s, kind):
+    check(kind in FIELDS, "Unbekannter Bereich.")
+    scope = "finance" if kind in FIN else "garage"
+    check(scope in s, "Finanz-PIN erforderlich.", 403)
+    return s[scope]
+
+
+def decode(s, r):
+    v = unpack(key(s, r["kind"]), r["payload"], f"{r['kind']}/{r['id']}/{r['rev']}")
+    return dict(v, id=r["id"], rev=r["rev"])
+
+
+def rows(db, s, k):
+    key(s, k)
+    return [
+        decode(s, r) for r in db.execute("SELECT * FROM records WHERE kind=?", (k,))
+    ]
+
+
+def one(db, s, id, kind):
+    key(s, kind)
+    r = db.execute("SELECT * FROM records WHERE id=? AND kind=?", (id, kind)).fetchone()
+    check(r, "Eintrag fehlt oder wurde entfernt.", 409)
+    return decode(s, r)
+
+
+def normalize(db, k, value, id):
+    check(isinstance(value, dict))
+    refs = set()
+
+    def ref(v, t):
+        check(isinstance(v, str) and v != id, "Ungültige Verknüpfung.")
+        r = db.execute("SELECT kind FROM records WHERE id=?", (v,)).fetchone()
+        allowed = {"orders", "plates", "fuel", "service"} if t == "target" else {t}
+        check(r and r[0] in allowed, "Verknüpfung nicht gefunden.")
+        refs.add(v)
+        return v
+
+    def fields(obj, types):
+        check(
+            isinstance(obj, dict) and set(obj) <= set(types) | {"id", "rev"},
+            "Unbekannte Felder.",
+        )
+        result = {}
+        for n, t in types.items():
+            v = obj.get(n)
+            if t == "lines":
+                check(isinstance(v, list) and len(v) <= 500)
+                v = [fields(x, LINE) for x in v]
+                for x in v:
+                    check(
+                        x["qty"] > 0 and (x["part"] or x["name"]),
+                        "Position mit Menge und Artikel angeben.",
+                    )
+                    check(
+                        not x["friend"] or not (x["car"] or x["part"]),
+                        "Fremdteile nur als freie Position eintragen.",
+                    )
+                    if k == "service":
+                        check(x["part"] and not x["friend"], "Lagerteil auswählen.")
+            elif t.startswith("*"):
+                v = v or []
+                check(isinstance(v, list) and len(v) <= 500)
+                v = list(dict.fromkeys(ref(a, t[1:]) for a in v))
+            elif t.startswith("@") or t == "target":
+                v = ref(v, t.lstrip("@")) if v else ""
+            elif t == "b":
+                v = v is True
+            elif t in ("c", "n"):
+                if v in ("", None):
+                    v = 0
+                check(
+                    type(v) in (float, int)
+                    and abs(v) <= 10**12
+                    and (t != "c" or type(v) is int)
+                    and (n in ("amount", "opening") or v >= 0),
+                    "Zahl oder Betrag prüfen.",
+                )
+            else:
+                v = v or ""
+                check(isinstance(v, str) and len(v) <= 2000)
+                v = v.strip()
+                if t == "d" and v:
+                    check(date.fromisoformat(v).isoformat() == v, "Datum prüfen.")
+            result[n] = v
+        return result
+
+    v = fields(value, FIELDS[k])
+    check(
+        all(v.get(f) for f in REQUIRED[k].split()),
+        "Bitte alle Pflichtfelder ausfüllen.",
+    )
+    if k == "cars":
+        check(
+            not v["picker"] or re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", v["picker"]),
+            "Pickerl-Monat prüfen.",
+        )
+        check(
+            not v["year"] or 1880 <= v["year"] <= date.today().year + 1,
+            "Baujahr prüfen.",
+        )
+    if k == "fuel":
+        check(v["litres"] > 0 and v["rate"] > 0, "Liter und Preis angeben.")
+    if k == "parts" and v["screws"]:
+        check(
+            not db.execute(
+                "SELECT 1 FROM edges e JOIN records r ON r.id=e.src WHERE e.dst=? AND r.kind='parts'",
+                (id,),
+            ).fetchone(),
+            "Verschachtelte Schraubensätze sind nicht erlaubt.",
+        )
+    if k == "parts" and v["screws"]:
+        check(
+            "schraub" in v["name"].lower(),
+            "Nur Schraubensätze können Schrauben enthalten.",
+        )
+    if k == "tx":
+        check(v["amount"] != 0, "Betrag darf nicht 0 sein.")
+    return v, refs
+
+
+def put(db, s, k, value, internal=False):
+    secret = key(s, k)
+    id = value.get("id") or secrets.token_hex(16)
+    check(
+        isinstance(id, str) and re.fullmatch("[0-9a-f]{32}", id), "Ungültige Kennung."
+    )
+    old = db.execute("SELECT * FROM records WHERE id=?", (id,)).fetchone()
+    check(
+        (not old and not value.get("rev"))
+        or (old and old["kind"] == k and old["rev"] == value.get("rev")),
+        "Zwischenzeitlich geändert. Bitte neu laden.",
+        409,
+    )
+    if not internal:
+        check(bool(old) == bool(value.get("id")), "Ungültiger Stand.", 409)
+        if old and k == "tx":
+            check(
+                not value.get("bankId", "").startswith("pair:"),
+                "Umbuchungen als Paar löschen und neu anlegen.",
+            )
+    v, refs = normalize(db, k, value, id)
+    if k == "tx" and old and not internal:
+        check(
+            v["bankId"] == decode(s, old)["bankId"],
+            "Bankreferenz darf nicht geändert werden.",
+        )
+    if k == "tx" and not internal:
+        check(not v["bankId"].startswith("pair:"), "Ungültige Bankreferenz.")
+    if k == "matches":
+        tx = one(db, s, v["tx"], "tx")
+        check(
+            tx["amount"] < 0 and not tx["bankId"].startswith("pair:"),
+            "Nur Ausgaben verknüpfen.",
+        )
+        if not db.execute(
+            "SELECT id FROM records WHERE kind='plates' AND id=?", (v["target"],)
+        ).fetchone():
+            check(
+                not db.execute(
+                    "SELECT 1 FROM edges e JOIN records r ON r.id=e.src WHERE e.dst=? AND r.kind='matches' AND e.src<>?",
+                    (v["target"], id),
+                ).fetchone(),
+                "Ziel bereits verknüpft.",
+            )
+        check(
+            not db.execute(
+                "SELECT 1 FROM edges e JOIN records r ON r.id=e.src WHERE e.dst=? AND r.kind='matches' AND e.src<>?",
+                (v["tx"], id),
+            ).fetchone(),
+            "Buchung bereits verknüpft.",
+        )
+    if k == "parts":
+        for p in v["screws"]:
+            sub = one(db, s, p, k)
+            check(
+                "schraub" in sub["name"].lower() and not sub["screws"],
+                "Nur einzelne Schrauben sind erlaubt.",
+            )
+    if k in ("service", "orders") and not internal:
+        movement(db, s, k, decode(s, old) if old else {}, v)
+    rev = old["rev"] + 1 if old else 1
+    payload = seal(secret, v, f"{k}/{id}/{rev}")
+    db.execute(
+        "INSERT INTO records VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET rev=excluded.rev,payload=excluded.payload",
+        (id, k, rev, payload),
+    )
+    db.execute("DELETE FROM edges WHERE src=?", (id,))
+    db.executemany("INSERT INTO edges VALUES(?,?)", [(id, d) for d in refs])
+    return one(db, s, id, k)
+
+
+def movement(db, s, k, old, new):
+    delta = {}
+    for rec, factor in [(old, -1), (new, 1)]:
+        for line in rec.get("items", []):
+            if line["part"]:
+                p = line["part"]
+                delta[p] = delta.get(p, 0) + factor * line["qty"] * (
+                    1 if k == "orders" else -1
+                )
+    for id, d in delta.items():
+        p = one(db, s, id, "parts")
+        p["stock"] = round(p["stock"] + d, 5)
+        check(p["stock"] >= 0, "Lagerbestand reicht nicht aus.")
+        if (
+            k == "service"
+            and new.get("car")
+            and any(x["part"] == id for x in new["items"])
+            and new["car"] not in p["cars"]
+        ):
+            p["cars"].append(new["car"])
+        put(db, s, "parts", p, True)
+
+
+def remove(db, s, k, v):
+    item = one(db, s, v["id"], k)
+    check(item["rev"] == v["rev"], "Zwischenzeitlich geändert.", 409)
+    if k in ("orders", "service"):
+        movement(db, s, k, item, {})
+    if k == "tx" and item.get("bankId", "").startswith("pair:"):
+        partner = one(db, s, item["bankId"][5:], k)
+        check(partner["bankId"] == "pair:" + item["id"])
+        db.execute("DELETE FROM records WHERE id=?", (partner["id"],))
+    db.execute("DELETE FROM records WHERE id=?", (v["id"],))
+    return {"ok": True}
+
+
+def transfer(db, s, v):
+    a, b = secrets.token_hex(16), secrets.token_hex(16)
+    check(v["account"] != v["to"], "Anderes Zielkonto wählen.")
+    amount = abs(v["amount"])
+    for id, other, account, n in [
+        (a, b, v["account"], -amount),
+        (b, a, v["to"], amount),
+    ]:
+        put(
+            db,
+            s,
+            "tx",
+            dict(
+                id=id,
+                account=account,
+                date=v["date"],
+                name=v.get("name") or "Umbuchung",
+                amount=n,
+                bankId="pair:" + other,
+            ),
+            True,
+        )
+    return [one(db, s, id, "tx") for id in (a, b)]

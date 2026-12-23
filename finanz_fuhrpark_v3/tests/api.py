@@ -1,0 +1,161 @@
+import os, sys, tempfile, io, time, base64, json
+from pathlib import Path
+from fastapi.testclient import TestClient
+from openpyxl import load_workbook
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+tmp = tempfile.TemporaryDirectory()
+os.environ.update(FF_DIR=tmp.name, FF_LOCAL="1")
+import main, vault, ledger
+
+
+def api(action, status=200, **body):
+    r = c.post("/api/" + action, json=body)
+    assert r.status_code == status, (action, r.status_code, r.text[:130])
+    return r.json()
+
+
+def auth(ans):
+    c.headers["authorization"] = "Bearer " + ans["token"]
+
+
+def get(k):
+    return api("list", kinds=[k])[k]
+
+
+def save(k, **r):
+    return api("save", kind=k, value=r)
+
+
+def checklocked():
+    for k in ledger.FIN:
+        api("list", 403, kinds=[k])
+        api("save", 403, kind=k, value={})
+    api("backup", 403, password="abcdefgh")
+    api("import", 403, kind="tx")
+    api("transfer", 403, value=dict(account="a", to="b", amount=1, date="2024-02-01"))
+    api("match", 403, pairs=[])
+    api("bulk", 403, changes=[])
+
+
+def unlock():
+    api("unlock", pin="1234")
+
+
+with TestClient(main.app, client=("127.0.0.1", 1)) as c:
+    r = c.get("/", headers={"X-Ingress-Path": "/api/hassio_ingress/test"})
+    assert (
+        r.status_code == 200
+        and "unsafe-inline" not in r.headers["content-security-policy"]
+        and "iframe" not in r.text
+        and "<script>" not in r.text
+        and "/api/hassio_ingress/test/" in r.text
+    )
+    assert c.get("/editor").status_code == 404
+    api("list", 401, kinds=["cars"])
+    auth(api("setup", password="alpha-test", pin="1234", demo=True))
+    checklocked()
+    api("unlock", 403, pin="9876")
+    checklocked()
+    vehicles = get("cars")
+    p = get("parts")[0]
+    v = save(
+        "service",
+        car=vehicles[2]["id"],
+        date="2026-02-01",
+        name="Service",
+        items=[dict(part=p["id"], qty=1, price=232)],
+    )
+    after = next(x for x in get("parts") if x["id"] == p["id"])
+    assert vehicles[2]["id"] in after["cars"] and after["stock"] == p["stock"] - 1
+    api("delete", kind="service", value=v)
+    assert next(x for x in get("parts") if x["id"] == p["id"])["stock"] == p["stock"]
+    unlock()
+    a, b = get("accounts")
+    assert len(get("orders")[-1]["items"]) == 20
+    api(
+        "transfer",
+        value=dict(account=a["id"], to=b["id"], amount=2514, date="2025-01-03"),
+    )
+    pair = [x for x in get("tx") if x["bankId"].startswith("pair:")]
+    assert len(pair) == 2 and sum(x["amount"] for x in pair) == 0
+    api("delete", kind="tx", value=pair[0])
+    assert not any(x["bankId"].startswith("pair:") for x in get("tx"))
+    buf = c.post("/api/template", json={"kind": "tx", "format": "xlsx"}).content
+    w = load_workbook(io.BytesIO(buf))
+    assert w.active.max_column == 7
+    w.active.append(["x", "01.01.2017", "Exakt", -52.34, "Auto", "Tanken", "test"])
+    blob = io.BytesIO()
+    w.save(blob)
+    api(
+        "import",
+        kind="tx",
+        target=a["id"],
+        file=base64.b64encode(blob.getvalue()).decode(),
+    )
+    assert get("tx")[-1]["amount"] == -5234
+    csv = "ID;Datum;Buchungstext;Betrag;Kontostand\n" + "".join(
+        f"r{i};02.01.2017;Private Ausgabe;-10,20;kaputt\n" for i in range(5215)
+    )
+    t = time.monotonic()
+    assert (
+        api(
+            "import",
+            kind="tx",
+            target=a["id"],
+            file=base64.b64encode(csv.encode()).decode(),
+        )["added"]
+        == 5215
+    )
+    print("5215 CSV", round(time.monotonic() - t, 3), "s")
+    assert a == get("accounts")[0]
+    rec = get("tx")[-1]
+    orig = ledger.decode
+    calls = []
+
+    def count(s, r):
+        calls.append(r["id"])
+        return orig(s, r)
+
+    ledger.decode = count
+    t = time.monotonic()
+    updated = save("tx", **dict(rec, amount=-1610))
+    print(
+        "single edit ms", round((time.monotonic() - t) * 1000, 3), "decoded", len(calls)
+    )
+    assert set(calls) == {rec["id"]} and updated["rev"] == rec["rev"] + 1
+    ledger.decode = orig
+    api("save", 409, kind="tx", value=rec)
+    assert b"Private Ausgabe" not in vault.DB.read_bytes()
+    target = get("orders")[0]
+    api("match", pairs=[dict(tx=rec["id"], target=target["id"])])
+    api("bulk", changes=[updated], category=get("categories")[0]["id"])
+    backup = api("backup", password="backup-test")
+    before = {k: get(k) for k in ledger.FIELDS}
+    api("lock")
+    checklocked()
+    api("logout")
+    api("list", 401, kinds=["tx"])
+    auth(api("login", password="alpha-test"))
+    checklocked()
+    unlock()
+    assert before["tx"] == get("tx")
+    vault.DB = Path(tmp.name) / "restored.sqlite"
+    vault.init()
+    auth(
+        api(
+            "setup",
+            password="test-fresh",
+            pin="1234",
+            backup=backup,
+            backupPassword="backup-test",
+        )
+    )
+    unlock()
+    for k, r in before.items():
+
+        def sortedrows(rows):
+            return {x["id"]: {a: b for a, b in x.items() if a != "rev"} for x in rows}
+
+        assert sortedrows(get(k)) == sortedrows(r), k
+    print("PASS PIN, service, transfers, matching, templates, import, restore")

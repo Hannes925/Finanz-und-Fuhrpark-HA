@@ -1,308 +1,328 @@
 <script setup lang="ts">
-import { ref, computed, shallowRef, onMounted, nextTick } from 'vue'
+import { ref, onMounted } from 'vue';
 import {
   CarFront,
   Wallet,
-  Settings,
-  LockKeyhole,
-  ArrowLeft,
+  Lock,
   ShieldCheck,
-  HardDrive,
-  ChevronRight,
-} from '@lucide/vue'
-import type { State, Workspace } from './domain'
-import Garage from './Garage.vue'
-import Finance from './Finance.vue'
-const frame = ref<HTMLIFrameElement>(),
+  ArrowRight,
+  Database,
+  ChevronDown,
+} from '@lucide/vue';
+import {
+  clear,
+  run,
+  call,
+  fleet,
+  finance,
+  logged,
+  unlocked,
+  message,
+  error,
+  busy,
+  section,
+  load,
+  records,
+  selected,
+  label,
+} from './model';
+import Registry from './Registry.vue';
+import Home from './Home.vue';
+import Match from './Match.vue';
+import Settings from './Settings.vue';
+const initial = ref(false),
   ready = ref(false),
-  exists = ref(false),
-  loaded = ref(false)
-const data = shallowRef<State>(),
-  tab = ref(0),
-  mode = ref('empty'),
-  password = ref(''),
+  pw = ref(''),
   again = ref(''),
-  file = ref<File>()
-const pin = ref(''),
-  fallback = ref(false),
-  pending = ref(-1),
-  busy = ref(false),
-  error = ref(''),
-  editor = ref(false),
-  picked = ref('')
-const nav = [
-  { name: 'Fuhrpark', icon: CarFront },
-  { name: 'Finanzen', icon: Wallet },
-  { name: 'Verwaltung', icon: Settings },
-]
-const api = computed(
-  () =>
-    (frame.value!.contentWindow as Window & { workspace: Workspace }).workspace,
-)
-onMounted(async () => {
-  try {
-    const r = await fetch('api/revision', { cache: 'no-store' })
-    if (!r.ok) throw Error('Verbindung fehlgeschlagen.')
-    exists.value = !!(await r.json()).revision
-    loaded.value = true
-  } catch (e) {
-    error.value = String(e)
-  }
-  for (const event of ['pointerdown', 'keydown', 'scroll', 'touchstart'])
-    window.addEventListener(
-      event,
-      () => {
-        if (data.value) api.value.touch()
-      },
-      { capture: true, passive: true },
-    )
-})
-function frameReady() {
-  ready.value = !!api.value
-  if (!ready.value) error.value = 'Werkzeuge konnten nicht geladen werden.'
-}
-async function run(fn: () => Promise<void>) {
-  if (busy.value) return
-  busy.value = true
-  error.value = ''
-  try {
-    await fn()
-  } catch (e) {
-    error.value = (e as Error).message || String(e)
-  } finally {
-    busy.value = false
-  }
-}
-function start() {
-  run(async () => {
-    if (
-      !exists.value &&
-      mode.value !== 'restore' &&
-      (password.value.length < 8 || password.value !== again.value)
-    )
-      throw Error(
-        'Mindestens acht Zeichen und eine identische Wiederholung eingeben.',
-      )
-    if (!exists.value && mode.value === 'restore' && !file.value)
-      throw Error('Bitte eine Sicherung auswählen.')
-    data.value = await api.value.start(
-      password.value,
-      exists.value ? 'open' : mode.value,
-      (await file.value?.text()) || '',
-    )
-    password.value = again.value = ''
-    file.value = undefined
-  })
-}
-function go(i: number) {
-  error.value = ''
-  pin.value = ''
-  pending.value = -1
-  fallback.value = false
-  if (i === 0) api.value.relock()
-  if (tab.value === 0 && i !== 0 && data.value?.financePin) {
-    pending.value = i
-    return
-  }
-  tab.value = i
-  window.scrollTo(0, 0)
-}
-function verify() {
-  run(async () => {
-    const value = pin.value
-    pin.value = ''
-    await api.value.verify(value, fallback.value)
-    tab.value = pending.value
-    pending.value = -1
-  })
-}
-function tools(section: string, id?: string, action?: string, target?: string) {
-  run(async () => {
-    editor.value = true
-    await nextTick()
-    api.value.show(section, id, action, target)
-  })
-}
-function finish() {
-  run(async () => {
-    data.value = await api.value.finish()
-    editor.value = false
-    go(0)
-  })
-}
-function save(next: State, done: () => void) {
-  run(async () => {
-    data.value = await api.value.commit(next)
-    done()
-  })
+  pin = ref(''),
+  confirmPin = ref(''),
+  mode = ref('empty'),
+  file = ref<File>(),
+  backupPW = ref(''),
+  ask = ref(false);
+const fleetTabs = [
+  'home',
+  'cars',
+  'fuel',
+  'service',
+  'parts',
+  'orders',
+  'shop',
+  'plates',
+  'stats',
+];
+const financeTabs = [
+  'home',
+  'tx',
+  'accounts',
+  'categories',
+  'matches',
+  'settings',
+];
+let active = Date.now();
+function scrub() {
+  pw.value = again.value = pin.value = confirmPin.value = backupPW.value = '';
+  file.value = undefined;
+  ask.value = false;
 }
 function lock() {
-  if (!busy.value) location.reload()
+  void call('logout').catch(() => {});
+  clear(true);
+  scrub();
+}
+onMounted(async () => {
+  for (const e of ['pointerdown', 'keydown', 'scroll'])
+    window.addEventListener(
+      e,
+      () => {
+        active = Date.now();
+      },
+      { passive: true, capture: true },
+    );
+  setInterval(() => {
+    if (logged.value && Date.now() - active >= 295000) lock();
+  }, 1000);
+  window.addEventListener('pagehide', () => {
+    if (logged.value) lock();
+  });
+  try {
+    const r = await fetch('api/status');
+    if (!r.ok) throw Error();
+    initial.value = !(await r.json()).ready;
+    ready.value = true;
+  } catch {
+    error.value = 'Verbindung fehlgeschlagen. Bitte App erneut öffnen.';
+  }
+});
+function login() {
+  run(async () => {
+    if (
+      initial.value &&
+      (pw.value !== again.value || pin.value !== confirmPin.value)
+    )
+      throw Error(
+        'Passwort oder PIN stimmt nicht mit der Wiederholung überein.',
+      );
+    const backup =
+      initial.value && mode.value === 'restore'
+        ? JSON.parse(await file.value!.text())
+        : undefined;
+    await call(initial.value ? 'setup' : 'login', {
+      password: pw.value,
+      pin: pin.value,
+      backup,
+      backupPassword: backupPW.value,
+      demo: mode.value === 'demo',
+    });
+    initial.value = false;
+    scrub();
+    await load(fleet);
+    logged.value = true;
+    active = Date.now();
+  });
+}
+function open() {
+  run(async () => {
+    const n = pin.value;
+    pin.value = '';
+    await call('unlock', { pin: n });
+    try {
+      await load(finance);
+      ask.value = false;
+      unlocked.value = true;
+      section.value = 'home';
+    } catch (e) {
+      await call('lock');
+      clear();
+      throw e;
+    }
+  });
+}
+function garage() {
+  if (busy.value || !unlocked.value) return;
+  clear();
+  run(async () => {
+    try {
+      await call('lock');
+    } catch {
+      lock();
+    }
+  });
+}
+function go(k: string) {
+  if (!busy.value) {
+    section.value = k;
+    message.value = error.value = '';
+    window.scrollTo(0, 0);
+  }
 }
 </script>
 <template>
-  <div v-show="editor" class="editor">
-    <header>
-      <button @click="finish"><ArrowLeft /> Zurück zu V3</button
-      ><small>Werkzeuge</small>
-    </header>
-    <iframe
-      ref="frame"
-      title="Bearbeitungswerkzeuge"
-      src="editor"
-      @load="frameReady"
-    />
+  <div
+    v-if="error || message"
+    class="toast"
+    :class="{ bad: error }"
+    role="alert"
+    @click="error = message = ''"
+  >
+    {{ error || message }} ×
   </div>
-  <aside v-if="error" class="error" role="alert" @click="error = ''">
-    {{ error }} ×
-  </aside>
-  <main v-if="!data" class="entry">
-    <form class="sheet" @submit.prevent="start">
+  <div class="entry" v-if="!logged">
+    <form class="sheet" @submit.prevent="login">
       <div class="brand">
-        <i><CarFront /></i> Finanz &amp; Fuhrpark
+        <CarFront /> Finanz &amp; Fuhrpark <small>3.1</small>
       </div>
-      <small>VERSION 3.0 · BETA 1</small>
-      <h1>
-        {{ exists ? 'Willkommen zurück' : 'Eigene Datenbank einrichten' }}
-      </h1>
-      <p v-if="!exists">
-        Version 2 bleibt unverändert. Sicherungen werden als unabhängige Kopie
-        übernommen.
-      </p>
-      <label v-if="!exists"
-        >Starten mit<select v-model="mode">
-          <option value="empty">Leerem Girokonto</option>
-          <option value="demo">Erfundenen Testdaten</option>
-          <option value="restore">V2- oder V3-Sicherung</option>
-        </select></label
-      >
-      <label v-if="!exists && mode === 'restore'"
-        >Verschlüsselte Sicherung<input
-          required
-          type="file"
-          accept=".json"
-          @change="file = ($event.target as HTMLInputElement).files?.[0]"
-      /></label>
-      <label
-        >{{ mode === 'restore' ? 'Passwort der Sicherung' : 'App-Passwort'
-        }}<input
-          required
-          type="password"
-          v-model="password"
-          :autocomplete="exists ? 'current-password' : 'new-password'"
-      /></label>
-      <label v-if="!exists && mode !== 'restore'"
-        >Passwort wiederholen<input
-          required
-          type="password"
-          v-model="again"
-          autocomplete="new-password"
-      /></label>
-      <button class="primary" :disabled="busy || !loaded || !ready">
-        {{
-          busy
-            ? 'Bitte warten …'
-            : exists
-              ? 'Entsperren'
-              : mode === 'restore'
-                ? 'Kopie übernehmen'
-                : 'Einrichten'
-        }}<ChevronRight />
-      </button>
-      <small
-        ><ShieldCheck /> Für echte Daten Home Assistant über HTTPS öffnen.
-        Passwort sicher aufbewahren.</small
-      >
-    </form>
-  </main>
-  <div v-else-if="!editor" class="shell">
-    <nav>
-      <div class="brand">
-        <i><CarFront /></i>Finanz &amp; Fuhrpark
-      </div>
-      <small>3.0 · BETA 1</small>
-      <button
-        v-for="(n, i) in nav"
-        :key="i"
-        :class="{ active: i === tab }"
-        @click="go(i)"
-      >
-        <component :is="n.icon" />{{ n.name }}
-      </button>
-      <button @click="lock"><LockKeyhole /> Sperren</button>
-    </nav>
-    <main class="content">
-      <header>
-        <small
-          ><HardDrive /> {{ data.demo ? 'TESTDATEN' : 'LOKAL' }} · V3 BETA
-          1</small
-        ><span v-if="busy">Bitte warten …</span
-        ><button v-if="tab" @click="go(0)">Werkstattmodus</button>
-      </header>
-      <Garage
-        v-if="tab === 0"
-        :data="data"
-        :api="api"
-        v-model="picked"
-        @tools="tools"
-        @save="save"
-      />
-      <Finance v-else-if="tab === 1" :data="data" @tools="tools" @save="save" />
-      <section v-else>
-        <h1>Verwaltung</h1>
+      <h1>{{ initial ? 'Neu einrichten' : 'Anmelden' }}</h1>
+      <template v-if="initial">
         <p>
-          Diese Datenbank ist von Version 2 getrennt. Es gibt keine automatische
-          Synchronisierung.
+          Eigener Datenbestand für 3.1. Vorhandene Installationen werden nicht
+          eingelesen.
         </p>
-        <div class="tiles">
-          <button class="card" @click="run(() => api.backup())">
-            Verschlüsselte Sicherung herunterladen <HardDrive />
-          </button>
-          <button
-            v-for="s in [
-              'Übersicht',
-              'Import',
-              'Kategorien',
-              'Datensicherung',
-              'Finanz-PIN',
-              'Buchungsabgleich',
-            ]"
-            class="card"
-            @click="tools(s)"
-          >
-            {{ s }} <ChevronRight />
-          </button>
+        <label
+          >Starten mit<select v-model="mode">
+            <option value="demo">Erfundenen Testdaten</option>
+            <option value="empty">Leerem Girokonto</option>
+            <option value="restore">3.1-Sicherung</option>
+          </select></label
+        >
+        <p v-if="mode === 'demo'" class="negative">Testdaten werden dauerhaft gespeichert. Für eigene Buchungen ein leeres Konto wählen.</p>
+        <template v-if="mode === 'restore'"
+          ><input
+            required
+            type="file"
+            accept=".json"
+            @change="
+              file = ($event.target as HTMLInputElement).files?.[0]
+            " /><label
+            >Passwort der Sicherung<input
+              v-model="backupPW"
+              type="password"
+              required /></label
+        ></template>
+      </template>
+      <label
+        >App-Passwort<input
+          type="password"
+          v-model="pw"
+          minlength="8"
+          required
+          :autocomplete="initial ? 'new-password' : 'current-password'"
+      /></label>
+      <template v-if="initial"
+        ><label
+          >Passwort wiederholen<input
+            type="password"
+            minlength="8"
+            required
+            v-model="again"
+        /></label>
+        <div class="grid">
+          <label
+            >Finanz-PIN<input
+              type="password"
+              inputmode="numeric"
+              pattern="[0-9]{4}"
+              required
+              v-model="pin"
+              maxlength="4" /></label
+          ><label
+            >PIN wiederholen<input
+              type="password"
+              inputmode="numeric"
+              pattern="[0-9]{4}"
+              required
+              v-model="confirmPin"
+              maxlength="4"
+          /></label>
         </div>
         <p>
-          Für die Übernahme aus Version 2 eine verschlüsselte JSON-Sicherung
-          verwenden. Vor dem Ersetzen vorhandener Daten eine eigene Sicherung
-          herunterladen.
-        </p>
-      </section>
-    </main>
+          Passwort ab 8 Zeichen, PIN mit 4 Ziffern. Beide sicher aufbewahren.
+          Ohne PIN ist der Finanzbereich nicht wiederherstellbar.
+        </p></template
+      >
+      <button class="primary" :disabled="busy || !ready">
+        {{ busy ? 'Bitte warten …' : initial ? 'Einrichten' : 'Öffnen' }}
+        <ArrowRight />
+      </button>
+      <small>Für echte Daten Home Assistant über HTTPS öffnen.</small>
+    </form>
   </div>
-  <div class="overlay" v-if="pending !== -1">
-    <form class="sheet" @submit.prevent="verify">
+  <div v-else class="shell">
+    <aside>
+      <div class="brand">
+        <CarFront /> Finanz &amp; Fuhrpark <small>3.1</small>
+      </div>
+      <div class="switch">
+        <button :class="{ active: !unlocked }" @click="garage">
+          <CarFront />Fuhrpark</button
+        ><button
+          :class="{ active: unlocked }"
+          @click="!unlocked && (ask = true)"
+        >
+          <Wallet />Finanzen
+        </button>
+      </div>
+      <nav>
+        <button
+          v-for="k in unlocked ? financeTabs : fleetTabs"
+          :class="{ current: section === k }"
+          @click="go(k)"
+        >
+          {{ label[k] }}
+        </button>
+      </nav>
+      <button class="lock" @click="lock" :disabled="busy">
+        <Lock />Sperren
+      </button>
+    </aside>
+    <section class="content">
+      <header>
+        <small
+          ><Database /> {{ unlocked ? 'FINANZEN' : 'WERKSTATT' }} · 3.1</small
+        ><button v-if="unlocked" @click="garage">
+          <ShieldCheck />Finanzen sperren
+        </button>
+        <select v-else v-model="selected" aria-label="Fahrzeug auswählen">
+          <option value="">Alle Fahrzeuge</option>
+          <option v-for="c in records.cars" :value="c.id">{{ c.name }}</option>
+        </select>
+      </header>
+      <Home
+        v-if="['home', 'stats', 'shop'].includes(section)"
+        :key="String(unlocked) + section"
+      />
+      <Match v-else-if="section === 'matches'" /><Settings
+        v-else-if="section === 'settings'"
+      />
+      <Registry v-else :key="section" :kind="section" />
+    </section>
+  </div>
+  <div class="overlay" v-if="ask">
+    <form class="sheet" @submit.prevent="open">
       <h2>Finanzen entsperren</h2>
       <label
-        >{{ fallback ? 'App-Passwort' : 'Vierstellige PIN'
-        }}<input
+        >Vierstellige Finanz-PIN<input
           autofocus
-          required
           type="password"
-          :inputmode="fallback ? 'text' : 'numeric'"
+          inputmode="numeric"
+          pattern="[0-9]{4}"
+          maxlength="4"
+          required
           v-model="pin"
       /></label>
-      <button class="primary">Entsperren</button
-      ><button
-        type="button"
-        @click="
-          fallback = !fallback;
-          pin = ''
-        "
-      >
-        {{ fallback ? 'PIN verwenden' : 'App-Passwort verwenden' }}</button
-      ><button type="button" @click="go(0)">Abbrechen</button>
+      <div class="line">
+        <button
+          type="button"
+          @click="
+            ask = false;
+            pin = '';
+            error = '';
+          "
+          :disabled="busy"
+        >
+          Abbrechen</button
+        ><button class="primary" :disabled="busy">Entsperren</button>
+      </div>
     </form>
   </div>
 </template>

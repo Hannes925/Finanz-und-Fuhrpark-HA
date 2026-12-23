@@ -1,7 +1,7 @@
-# 3.0.0-beta.1
+# 3.1.0
 
-- Separate Installation neben V2, Übernahme verschlüsselter Sicherungen und eigene SQLite-Datenbank.
-- Neue mobile Ansichten mit Vue und TypeScript. Finanzbereich mit optionaler PIN.
-- Konten, Anfangssaldo, Buchungen, Umbuchungen, Kategoriefilter, Tankungen und Bestellpositionen.
-- Bisherige Werkzeuge für komplexe Vorgänge in der Testversion integriert.
-- Lokale Browser- und Datenbanktests. Installation auf realer Home-Assistant-Hardware steht aus.
+- Neuer Datenbestand ohne Migration. Vor dem Update V3.0 separat sichern.
+- Alle Oberflächen als Vue-Komponenten ohne eingebetteten Editor. Skripte und Styles ausschließlich aus eigenen Dateien.
+- Server prüft Finanz-PIN vor Datenfreigabe. Sitzung und Finanzfreigabe können getrennt beendet werden.
+- Verschlüsselte Datensätze, gezielte Schreibvorgänge mit Versionskontrolle und atomare Lagerbewegungen.
+- Neue Erfassungsformulare, Importvorlagen, Bestellungen, Konten, Abgleich und Sicherungsformat.

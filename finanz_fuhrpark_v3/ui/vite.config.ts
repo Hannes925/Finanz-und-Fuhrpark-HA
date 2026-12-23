@@ -1,3 +1,3 @@
-import { defineConfig } from 'vite'
-import vue from '@vitejs/plugin-vue'
-export default defineConfig({ base: './', plugins: [vue()] })
+import {defineConfig} from 'vite';
+import vue from '@vitejs/plugin-vue';
+export default defineConfig({base:'./',plugins:[vue()],build:{outDir:'../public',emptyOutDir:true}});

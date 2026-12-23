@@ -1,46 +1,67 @@
-import hashlib
-import html
-import os
-import re
+import html, os, re, sqlite3, time, asyncio
 from pathlib import Path
-
-from cryptography.exceptions import InvalidTag
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, HTTPException, Request, Header
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from cryptography.exceptions import InvalidTag
+import vault as v
+import ledger as l
+import exchange as x
 
-import storage as s
+PUBLIC = Path(__file__).parent / "public"
 
-HERE = Path(__file__).parent
-WEB = HERE / "dist" if (HERE / "dist").is_dir() else HERE / "ui" / "dist"
-app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-s.initialize()
-app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
+
+@asynccontextmanager
+async def lifespan(app):
+    v.init()
+
+    async def cleanup():
+        while True:
+            await asyncio.sleep(10)
+            if v.lock.acquire(False):
+                try:
+                    v.purge()
+                finally:
+                    v.lock.release()
+
+    task = asyncio.create_task(cleanup())
+    print("Finanz und Fuhrpark V3.1.0 bereit", flush=True)
+    try:
+        yield
+    finally:
+        task.cancel()
+        v.sessions.clear()
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.mount("/assets", StaticFiles(directory=PUBLIC / "assets"), name="assets")
 
 
 @app.middleware("http")
 async def ingress(request: Request, call_next):
-    peer = "127.0.0.1" if os.getenv("FF_LOCAL") == "1" else "172.30.32.2"
+    peer = "127.0.0.1" if os.environ.get("FF_LOCAL") == "1" else "172.30.32.2"
     if (
         request.client.host != peer
         or request.headers.get("sec-fetch-site") == "cross-site"
     ):
-        return JSONResponse({"error": "Nur über Home Assistant verfügbar."}, 403)
+        return JSONResponse({"error": "Nur Home Assistant."}, 403)
     if request.method == "POST":
-        size = request.headers.get("content-length", "")
-        if not size.isdigit() or int(size) > 64 * 1024 * 1024:
+        n = request.headers.get("content-length", "")
+        if not n.isdigit() or int(n) > 64 * 1024 * 1024:
             return JSONResponse({"error": "Datei zu groß."}, 413)
         if request.headers.get("content-type", "").split(";")[0] != "application/json":
-            return JSONResponse({"error": "JSON erwartet."}, 415)
-    response = await call_next(request)
-    response.headers["Cache-Control"] = "no-store"
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Referrer-Policy"] = "no-referrer"
-    script = "'unsafe-inline'" if request.url.path == "/editor" else "'self'"
-    response.headers["Content-Security-Policy"] = (
-        f"default-src 'none'; script-src {script}; style-src 'self' 'unsafe-inline'; frame-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'self'; frame-ancestors 'self'; form-action 'none'"
+            return Response(status_code=415)
+    result = await call_next(request)
+    result.headers.update(
+        {
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; frame-ancestors 'self'; form-action 'none'",
+        }
     )
-    return response
+    return result
 
 
 @app.exception_handler(HTTPException)
@@ -49,71 +70,162 @@ async def error(request, exc):
 
 
 @app.get("/")
-@app.get("/editor")
 def index(request: Request):
     base = request.headers.get("X-Ingress-Path", "/")
-    s.require(
+    v.check(
         re.fullmatch(r"/[A-Za-z0-9._~/-]*", base)
         and "//" not in base
         and ".." not in base.split("/")
     )
-    editor = request.url.path == "/editor"
-    page = (HERE / "editor.html" if editor else WEB / "index.html").read_text()
-    if editor:
-        page = page.replace(
-            "login();\n</script>", (HERE / "bridge.js").read_text() + "\n</script>"
-        ).replace("V2.7.2", "V3 · Werkzeuge")
     return HTMLResponse(
-        page.replace("__HA_BASE__", html.escape(base.rstrip("/") + "/"), 1)
+        (PUBLIC / "index.html")
+        .read_text()
+        .replace("__HA_BASE__", html.escape(base.rstrip("/") + "/"), 1)
     )
 
 
-@app.get("/api/revision")
-def revision():
-    with s.connection() as db:
-        rev, salt = s.info(db)
-        return {"revision": rev, "salt": s.b64(salt)}
+@app.get("/api/status")
+def status():
+    with v.database() as db:
+        return {"ready": bool(db.execute("SELECT id FROM vault").fetchone())}
 
 
 @app.post("/api/{action}")
-def api(action: str, body: dict):
-    try:
-        if action == "derive":
-            pw = body["password"]
-            s.require(
-                isinstance(pw, str) and 0 < len(pw) <= 1024,
-                "Passwort fehlt oder zu lang.",
-            )
-            key = hashlib.pbkdf2_hmac(
-                "sha256", pw.encode(), s.binary(body["salt"], 16), 600000, 32
-            )
-            return {"key": s.b64(key)}
-        key = s.binary(body["key"], 32)
-        if action == "pack":
-            return {"packed": s.pack(body["state"], key, s.binary(body["salt"], 16))}
-        if action == "unpack":
-            return {"state": s.unpack(body["packed"], key)[0]}
-        with s.connection() as db:
-            if action == "open":
-                db.execute("BEGIN")
-                return {"revision": s.info(db)[0], "state": s.read(db, key)}
-            if action == "commit":
-                return s.write(
-                    db,
-                    body["state"],
-                    key,
-                    s.binary(body["salt"], 16),
-                    body["revision"],
-                    key,
+def api(action: str, body: dict, authorization: str = Header(default="")):
+    token = authorization.removeprefix("Bearer ")
+    k = body.get("kind", "")
+    v.check(isinstance(k, str))
+    with v.lock:
+        try:
+            if action in ("login", "setup"):
+                with v.database(action == "setup") as db:
+                    if action == "login":
+                        s = v.login(db, body["password"])
+                    else:
+                        s = v.setup(db, body["password"], body["pin"])
+                        if body.get("backup"):
+                            x.restore(db, s, body["backup"], body["backupPassword"])
+                        elif body.get("demo"):
+                            from sample import seed
+
+                            seed(db, s)
+                        else:
+                            l.put(
+                                db,
+                                s,
+                                "accounts",
+                                dict(name="Girokonto", opening=0, start="2017-01-01"),
+                            )
+                return v.new_session(s)
+            s = v.session(token)
+            if action == "logout":
+                v.sessions.pop(token, None)
+                return {}
+            if action == "lock":
+                s.pop("finance", None)
+                return {}
+            with v.database(
+                action
+                in (
+                    "save",
+                    "bulk",
+                    "match",
+                    "delete",
+                    "transfer",
+                    "import",
+                    "password",
+                    "pin",
                 )
-            if action == "state":
-                d, salt = s.unpack(body["packed"], key)
-                previous = (
-                    s.binary(body["previousKey"], 32) if body["revision"] else None
-                )
-                return s.write(db, d, key, salt, body["revision"], previous)
-        raise HTTPException(404, "Unbekannte Aktion.")
-    except InvalidTag:
-        raise HTTPException(403, "Passwort falsch oder Daten beschädigt.")
-    except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
-        raise HTTPException(400, "Ungültige Eingabe oder Sicherung.")
+            ) as db:
+                if action == "unlock":
+                    v.unlock(db, s, body["pin"])
+                    return {}
+                if action == "list":
+                    kinds = body["kinds"]
+                    v.check(
+                        isinstance(kinds, list)
+                        and all(isinstance(t, str) for t in kinds)
+                        and len(kinds) <= len(l.FIELDS)
+                    )
+                    return {t: l.rows(db, s, t) for t in set(kinds)}
+                if action == "parts":
+                    ids = body["ids"]
+                    v.check(isinstance(ids, list) and len(ids) <= 1000)
+                    return [l.one(db, s, ident, "parts") for ident in ids]
+                if action == "save":
+                    return l.put(db, s, k, body["value"])
+                if action == "bulk":
+                    l.key(s, "tx")
+                    for item in body["changes"]:
+                        record = l.one(db, s, item["id"], "tx")
+                        v.check(
+                            record["rev"] == item["rev"], "Liste wurde geändert.", 409
+                        )
+                        record["category"] = body["category"]
+                        l.put(db, s, "tx", record)
+                    return {}
+                if action == "match":
+                    l.key(s, "matches")
+                    for pair in body["pairs"]:
+                        l.put(db, s, "matches", pair)
+                    return {}
+                if action == "transfer":
+                    return l.transfer(db, s, body["value"])
+                if action == "delete":
+                    return l.remove(db, s, k, body["value"])
+                if action == "import":
+                    return x.load(db, s, k, body)
+                if action == "backup":
+                    return x.export(db, s, body["password"])
+                if action == "template":
+                    l.key(s, k)
+                    return Response(
+                        x.template(k, body["format"]),
+                        media_type="application/octet-stream",
+                    )
+                if action in ("password", "pin"):
+                    l.key(s, "accounts")
+                    v.login(db, body["password"])
+                    if action == "password":
+                        v.check(len(body["new"]) >= 8, "Mindestens acht Zeichen.")
+                        salt = os.urandom(16)
+                        db.execute(
+                            "UPDATE vault SET salt=?,garage=?",
+                            (
+                                salt,
+                                v.seal(
+                                    v.derive(body["new"], salt),
+                                    v.b64(s["garage"]),
+                                    "garage",
+                                ),
+                            ),
+                        )
+                    else:
+                        db.execute(
+                            "UPDATE vault SET finance=?",
+                            (
+                                v.seal(
+                                    v.pin_key(s["garage"], body["new"]),
+                                    v.b64(s["finance"]),
+                                    "finance",
+                                ),
+                            ),
+                        )
+                    for t in list(v.sessions):
+                        if t != token:
+                            del v.sessions[t]
+                    return {}
+                v.check(False, "Unbekannte Aktion.", 404)
+        except InvalidTag:
+            raise HTTPException(403, "Passwort, PIN oder Daten ungültig.")
+        except sqlite3.IntegrityError:
+            raise HTTPException(
+                409, "Noch verknüpft. Bitte zuerst die Zuordnung lösen."
+            )
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(
+                400,
+                "Daten konnten nicht verarbeitet werden. Keine Änderung gespeichert.",
+            )

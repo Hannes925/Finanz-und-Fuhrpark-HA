@@ -1,28 +1,29 @@
-# Finanz und Fuhrpark 3 · Beta 1
+# Finanz und Fuhrpark 3.1.0
 
-Diese Test-App wird separat neben 2.7.2 installiert. Sie hat einen eigenen Eintrag, ein eigenes Passwort und eine eigene Datenbank. Die produktive V2 bleibt verfügbar. Änderungen werden zwischen beiden Installationen nicht synchronisiert.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.0. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
-## Installation
+**Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
-1. In Home Assistant den App-Store öffnen und die Suche nach Aktualisierungen starten. Das Repository https://github.com/Hannes925/Finanz-und-Fuhrpark-HA muss nur einmal hinzugefügt werden.
-2. **Finanz und Fuhrpark 3 · Test** auswählen, installieren und starten. Beim ersten lokalen Build werden Node- und Python-Pakete heruntergeladen.
-3. Zuerst mit erfundenen Testdaten ausprobieren. Als Alternative ein leeres Konto anlegen oder gleich beim ersten Start eine verschlüsselte Sicherung auswählen. Bei einer leeren Installation das Startdatum vor dem historischen Buchungsimport setzen.
+## Einstieg
 
-## Sicherung aus Version 2
+1. Im App-Store das Repository https://github.com/Hannes925/Finanz-und-Fuhrpark-HA aktualisieren. **Finanz und Fuhrpark V3.1** installieren oder den V3-Eintrag aktualisieren. Beim lokalen Installationspaket den entpackten App-Ordner in die Freigabe local_apps legen und im Store nach Aktualisierungen suchen. Lokale Installationen beziehen keine Updates aus dem GitHub-Repository.
+2. App starten. Die Einrichtung bietet erfundene Testdaten, ein leeres Girokonto oder die Wiederherstellung einer verschlüsselten 3.1-Sicherung. Standard ist ein leeres Girokonto. Die Testdaten werden nur auf Wunsch eingerichtet. Für den Umstieg von Demo auf echte Daten eine separate leere Installation verwenden oder die ausschließlich für Tests verwendete Installation nach Sicherung neu einrichten.
+3. App-Passwort und vierstellige Finanz-PIN festlegen. Beide sicher verwahren. Ohne PIN ist der Zugriff auf die Finanzen nur über eine vorhandene 3.1-Sicherung mit eigenem Sicherungspasswort in einer frischen Installation möglich.
+4. Zum Sichern unter Finanzen → Sicherung ein separates Passwort wählen und die heruntergeladene JSON-Datei geschützt verwahren. Die Datei enthält beide Bereiche.
 
-- In 2.7.2 unter Einstellungen → Backup & Export die verschlüsselte JSON-Sicherung herunterladen. Das Original getrennt aufbewahren. Eine Excel-Datei enthält keinen vollständigen App-Datenbestand.
-- In der neuen App zum ersten Start **V2- oder V3-Sicherung** auswählen. Passwort der Sicherung eingeben und Kopie übernehmen. Eine bestehende Finanz-PIN bleibt bestehen. Wer bereits mit Testdaten gestartet hat, kann unter Verwaltung → Datensicherung eine Sicherung wiederherstellen. Das ersetzt den V3-Testbestand. Vorher sichern.
-- Salden, Anfangsdaten, Buchungen, Zuordnungen und Lagerbestände mit V2 vergleichen. V2 während der Testphase weiter als führende Installation verwenden. Keine parallele Pflege echter Daten.
-- Beim Wechsel in den Fuhrpark wird der optionale Finanz-Sichtschutz wieder aktiv. Die PIN ist für den Werkstattbetrieb gedacht. Das App-Passwort bleibt für die Verschlüsselung erforderlich. Für echte Daten nur HTTPS verwenden.
+## Bedienung
 
-## Stand der Umstellung
+- Die Werkstatt öffnet sich ohne Finanzdaten. Finanzen benötigt die PIN. Vor der Weitergabe des Gerätes **Finanzen sperren** oder **Sperren** wählen. Nur über HTTPS und Home Assistant Ingress verwenden.
+- Unter Konten das Startdatum und den Anfangssaldo festlegen oder mit einem bekannten Tagesendsaldo berechnen. Alle Buchungen ab Startdatum bis einschließlich Stichtag müssen vollständig sein. Der Import verändert diese Felder nicht. Neues leeres Girokonto ab 01.01.2017 mit 0 Euro.
+- CSV- und Excel-Vorlagen gibt es in Buchungen, Tanken und Ersatzteile. Negative Beträge sind Ausgaben. Bank-IDs ermöglichen die Erkennung von Wiederholungen. Ohne Bank-ID werden Buchungen bei erneutem Import doppelt angelegt. Mehrfachzuordnung gilt für alle gefilterten Treffer außer Umbuchungen.
+- Im Abgleich werden Zahlungen mit passendem Betrag und Datum vorgeschlagen. Automatische Sammelzuordnung erst nach Bestätigung. Versicherungen manuell dem Kennzeichen zuordnen. Beiträge werden unter Finanzen gleichmäßig zwischen den aktuell aktivierten Fahrzeugen geteilt. Die Werkstattstatistik enthält keine Versicherungen.
+- Bestellungen buchen Katalogteile direkt ins Lager. Freie Positionen für andere Personen bleiben in der Bestellung. Eine Wartung verbraucht Teile und ergänzt die Fahrzeugzuordnung. Unter Mindestbestand erscheint ein Einkaufsbedarf mit dem günstigsten erfassten Stückpreis.
+- OEM-Alternativen und importierte Stücklisten werden als Text verwaltet. Schraubensätze können mit Einzelschrauben verknüpft werden. Es gibt keine automatische Auflösung von Satzmengen. Für jede Bestellung ist eine zugehörige Zahlung vorgesehen. Teilzahlungen und Retouren werden nicht gesondert geführt. Umbuchungen können als Paar gelöscht und neu erfasst werden.
 
-Vue und TypeScript übernehmen die Hauptansichten, Konten, Buchungen, Umbuchungen, Filter, Ausgabengruppen, Tankerfassung und Bestellübersicht. Über **Alle Funktionen** und einzelne Bearbeitungsaktionen öffnen sich die Werkzeuge aus 2.7.2 in der neuen App. Darunter sind Datenimport, komplexe Wartungen, OEM- und Lagerpflege, Buchungsabgleich und PIN-Einstellungen. Dialog abschließen und über **Zurück zu V3** in die Übersicht wechseln.
+## Technik
 
-FastAPI speichert verschlüsselte Zeilen in SQLite. Die lokalen Dateien zeigen Tabellen, Anzahl und Positionsverweise. Inhalte und fachliche IDs sind verschlüsselt. Verschachtelte Details wie Bestellpositionen gehören in dieser Beta noch zum jeweiligen Datensatz. Die App lädt den gesamten Bestand beim Öffnen und prüft beim Schreiben den gesamten Stand. Unveränderte Zeilen am selben Platz bleiben erhalten. Die Größenbegrenzung für den unverschlüsselten Datenbestand beträgt 24 MiB. Bei einer Änderung auf einem zweiten Gerät den aktuellen Stand neu öffnen.
+Vue, TypeScript, FastAPI und SQLite. Jede Änderung läuft in einer Transaktion mit Versionsprüfung je Datensatz. Verschlüsselte Inhalte und getrennte Schlüssel für Werkstatt und Finanzen. Technische Kennungen, Beziehungen und Satzarten sind in SQLite sichtbar. Eine vierstellige PIN bietet begrenzten Schutz bei Offline-Zugriff. Nach sechs Fehlversuchen greift eine zeitliche Begrenzung auf dem Server. Sitzung nach fünf Minuten ohne API-Zugriff neu öffnen. Der Browser erhält nach dem Entsperren die Listen des Finanzbereichs. Beim Sperren werden sie aus dem Anwendungszustand entfernt. Vollständiges Lesen bleibt beim Laden von Listen und für die explizite Sicherung erforderlich.
 
 ## Entwicklung
 
-Im Ordner ui mit Node 24 erst npm ci und dann npm run build ausführen. Die Python-Abhängigkeiten stehen in requirements.txt. Die App wird ausschließlich über Ingress bereitgestellt. Für lokale Tests FF_LOCAL=1 mit FF_DIR auf ein leeres Testverzeichnis setzen und uvicorn main:app --host 127.0.0.1 --no-proxy-headers aufrufen.
-
-python tests/storage_test.py prüft das Speichern. python tests/browser.py benötigt zusätzlich Playwright, Chromium und den V2.7.2-Server im Nachbarordner finanz_fuhrpark. CHROMIUM und V2_DIR können abweichende Pfade angeben. Der Test erzeugt alle Daten in einem temporären Verzeichnis.
+Im Ordner ui mit Node 24 `npm ci` und `npm run build` ausführen. Das Ergebnis liegt in public. Vorab gebaute Dateien ersparen dem Raspberry Pi den Node-Build. Für die Python-Umgebung requirements.txt installieren. Für die Tests zusätzlich httpx und Playwright mit Chromium bereitstellen. Aus diesem Ordner `python tests/api.py` und `python tests/mobile.py` ausführen. Die Variable CHROMIUM legt den Pfad zur Chromium-Datei fest. Die Tests verwenden temporäre Datenbanken. Für lokale Entwicklung FF_LOCAL=1 mit FF_DIR in einem leeren Testordner und uvicorn nur an 127.0.0.1 binden.

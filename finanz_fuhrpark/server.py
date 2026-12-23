@@ -217,5 +217,5 @@ class Handler(BaseHTTPRequestHandler):
 if __name__=='__main__':
     initialize()
     address='127.0.0.1' if TEST else '0.0.0.0'
-    print('Finanz und Fuhrpark V2.0.1 – Datenbank bereit; Webserver auf Port',PORT,flush=True)
+    print('Finanz und Fuhrpark V2.7.2 – Datenbank bereit; Webserver auf Port',PORT,flush=True)
     ThreadingHTTPServer((address, PORT),Handler).serve_forever()

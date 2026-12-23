@@ -1,0 +1,240 @@
+import os, io, csv, re, zipfile
+from datetime import datetime, date
+from decimal import Decimal
+from openpyxl import Workbook, load_workbook
+from openpyxl.utils.datetime import from_excel
+from vault import b64, un64, derive, seal, unpack, check
+from ledger import rows, put, FIELDS, FIN, key
+
+HEAD = {
+    "tx": "ID;Datum;Buchungstext;Betrag;Hauptkategorie;Unterkategorie;Verwendungszweck",
+    "fuel": "Datum;Kilometerstand;Strecke;Liter;Literpreis EUR;Voll getankt;Wartung",
+    "parts": "Bezeichnung;Kategorie;Teilenummer;Zubehörnummer;Abmessungen;Einbauposition;PR-Nummern;Lagerbestand;Fahrzeuge;Einzelpreis;Stückliste;Satzstatus;Vergleichsnummern",
+}
+
+
+def export(db, s, pw):
+    key(s, "tx")
+    check(len(pw) >= 8, "Mindestens acht Zeichen für die Sicherung.")
+    salt = os.urandom(16)
+    d = {k: rows(db, s, k) for k in FIELDS}
+    return dict(
+        format="ff31", salt=b64(salt), data=b64(seal(derive(pw, salt), d, "ff31"))
+    )
+
+
+def restore(db, s, obj, pw):
+    check(obj.get("format") == "ff31", "Nur Sicherungen aus 3.1 sind kompatibel.")
+    d = unpack(derive(pw, un64(obj["salt"])), un64(obj["data"]), "ff31")
+    check(set(d) == set(FIELDS))
+    for k in [
+        "plates",
+        "cars",
+        "accounts",
+        "categories",
+        "parts",
+        "fuel",
+        "service",
+        "orders",
+        "tx",
+        "matches",
+    ]:
+        items = d[k]
+        if k == "parts":
+            items = sorted(items, key=lambda p: bool(p["screws"]))
+        for v in items:
+            v.pop("rev", None)
+            put(db, s, k, v, True)
+
+
+def template(kind, fmt):
+    check(kind in HEAD)
+    if fmt == "csv":
+        return ("\ufeff" + HEAD[kind] + "\r\n").encode()
+    wb = Workbook()
+    wb.active.append(HEAD[kind].split(";"))
+    x = io.BytesIO()
+    wb.save(x)
+    return x.getvalue()
+
+
+def num(s):
+    if isinstance(s, (float, int)):
+        return float(s)
+    t = str(s or 0).strip().replace("€", "").replace(" ", "").replace("\u00a0", "")
+    if "," in t:
+        t = t.replace(".", "").replace(",", ".")
+    return float(t)
+
+
+def day(v):
+    if isinstance(v, (int, float)):
+        v = from_excel(v)
+    if isinstance(v, datetime):
+        v = v.date()
+    if isinstance(v, date):
+        return v.isoformat()
+    t = str(v).strip()
+    if "." in t:
+        return datetime.strptime(t, "%d.%m.%Y").date().isoformat()
+    return date.fromisoformat(t).isoformat()
+
+
+def load(db, s, k, b):
+    key(s, k)
+    check(k in HEAD)
+    buf = un64(b["file"])
+    if buf.startswith(b"PK"):
+        with zipfile.ZipFile(io.BytesIO(buf)) as z:
+            check(sum(i.file_size for i in z.infolist()) <= 32000000, "Datei zu groß.")
+        wb = load_workbook(io.BytesIO(buf), read_only=True, data_only=True)
+        check(
+            (wb.active.max_column or 0) <= 100 and (wb.active.max_row or 0) <= 50001,
+            "Tabelle zu groß.",
+        )
+        table = wb.active.values
+    else:
+        try:
+            text = buf.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = buf.decode("cp1252")
+        table = csv.reader(
+            io.StringIO(text), delimiter=";" if ";" in text.splitlines()[0] else ","
+        )
+    header = [str(c or "").strip().lower() for c in next(table, [])]
+    check(header, "Leere Datei.")
+    bank = set()
+    cats = {}
+    cars = {}
+    seen = set()
+    if k == "tx":
+        bank = {
+            x["bankId"]
+            for x in rows(db, s, k)
+            if x["account"] == b["target"] and x["bankId"]
+        }
+        cats = {(x["parent"], x["name"]): x["id"] for x in rows(db, s, "categories")}
+    if k == "parts":
+        for c in rows(db, s, "cars"):
+            name = c["name"].casefold()
+            cars[name] = c["id"] if name not in cars else None
+        seen = {p["oem"].casefold() for p in rows(db, s, k)}
+    if k == "fuel":
+        seen = {(v["car"], v["date"], v["km"], v["litres"]) for v in rows(db, s, k)}
+    skipped = 0
+    added = 0
+    for i, row in enumerate(table, 2):
+        if not any(x != None and str(x).strip() for x in row):
+            continue
+        check(i <= 50001, "Maximal 50.000 Zeilen.")
+        line = dict(zip(header, row))
+
+        def col(*names):
+            for name in names:
+                if name in line and line[name] != None:
+                    return str(line[name]).strip()
+            return ""
+
+        try:
+            if k == "tx":
+                ref = col("id")
+                if ref and ref in bank:
+                    skipped += 1
+                    continue
+                amt = (
+                    Decimal(str(num(col("betrag", "amount", "umsatz", "lastschrift"))))
+                    * 100
+                )
+                check(amt == int(amt), "Mehr als zwei Nachkommastellen.")
+                g = col("hauptkategorie", "category group", "kategorie")
+                c = col("unterkategorie", "category")
+                cat = (g if c else "", c or g)
+                if cat[1] and cat not in cats:
+                    cats[cat] = put(
+                        db, s, "categories", dict(parent=cat[0], name=cat[1])
+                    )["id"]
+                v = dict(
+                    date=day(
+                        line.get("datum")
+                        or line.get("date")
+                        or line.get("buchungsdatum")
+                    ),
+                    name=col("buchungstext", "payee", "empfänger"),
+                    amount=int(amt),
+                    category=cats.get(cat, ""),
+                    account=b["target"],
+                    note=col("verwendungszweck", "notes"),
+                    bankId=ref,
+                )
+                if ref:
+                    bank.add(ref)
+            if k == "fuel":
+                flag = col("voll getankt", "vollgetankt").lower()
+                check(
+                    flag in ("", "ja", "nein", "true", "false", "1", "0", "x"),
+                    "Voll getankt prüfen.",
+                )
+                v = dict(
+                    date=day(line["datum"]),
+                    car=b["target"],
+                    km=num(col("kilometerstand", "km")),
+                    litres=num(col("liter")),
+                    rate=num(col("literpreis eur", "literpreis")),
+                    full=flag in ("ja", "true", "1", "x"),
+                    note=col("wartung"),
+                    trip=num(col("strecke")),
+                )
+                event = (v["car"], v["date"], v["km"], v["litres"])
+                if event in seen:
+                    skipped += 1
+                    continue
+                seen.add(event)
+            if k == "parts":
+                oem = col("teilenummer", "oem")
+                if oem.casefold() in seen:
+                    skipped += 1
+                    continue
+                seen.add(oem.casefold())
+                names = [
+                    n.strip().casefold()
+                    for n in re.split("[,;|]", col("fahrzeuge"))
+                    if n.strip()
+                ]
+                check(
+                    all(cars.get(n) for n in names),
+                    "Fahrzeug fehlt oder ist nicht eindeutig.",
+                )
+                v = dict(
+                    name=col("bezeichnung"),
+                    oem=oem,
+                    variants=col("zubehörnummer"),
+                    aliases=col("vergleichsnummern"),
+                    cars=[cars[n] for n in names],
+                    stock=num(col("lagerbestand")),
+                    unit="Stk.",
+                    price=round(num(col("einzelpreis")) * 100),
+                    info=" · ".join(
+                        col(x)
+                        for x in [
+                            "kategorie",
+                            "abmessungen",
+                            "einbauposition",
+                            "pr-nummern",
+                            "stückliste",
+                            "satzstatus",
+                        ]
+                        if col(x)
+                    ),
+                )
+            put(db, s, k, v)
+            added += 1
+        except Exception as e:
+            check(
+                False,
+                "Zeile "
+                + str(i)
+                + ": "
+                + getattr(e, "detail", "Werte und Spalten prüfen."),
+            )
+    check(added + skipped > 0, "Keine Datensätze gefunden.")
+    return {"added": added, "skipped": skipped}

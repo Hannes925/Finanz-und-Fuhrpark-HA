@@ -1,0 +1,114 @@
+import os, sys, subprocess, tempfile, time, urllib.request, re
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+base = Path(__file__).resolve().parents[1]
+url = "http://127.0.0.1:18641/"
+with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
+    server = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "main:app",
+            "--no-proxy-headers",
+            "--no-access-log",
+            "--port",
+            "18641",
+        ],
+        cwd=base,
+        env={**os.environ, "FF_DIR": folder, "FF_LOCAL": "1"},
+    )
+    try:
+        for i in range(60):
+            try:
+                urllib.request.urlopen(url)
+                break
+            except OSError:
+                time.sleep(0.2)
+        b = pw.chromium.launch(
+            executable_path=os.getenv("CHROMIUM", "/usr/bin/chromium"),
+            args=["--no-sandbox"],
+        )
+        p = b.new_page(viewport={"width": 390, "height": 844})
+        p.set_default_timeout(6500)
+        errors = []
+        p.on("pageerror", lambda e: errors.append(str(e)))
+        p.on(
+            "console",
+            lambda m: (
+                errors.append(m.text) if "Content Security Policy" in m.text else None
+            ),
+        )
+
+        def click(t):
+            p.get_by_role("button", name=t, exact=True).first.click()
+
+        def check():
+            assert not re.search(r"\b[a-f0-9]{32}\b", p.inner_text("body"))
+            assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            assert not errors, errors
+
+        p.goto(url)
+        p.wait_for_selector("input[autocomplete=new-password]")
+        p.select_option("select","demo")
+        for i, v in enumerate(["sample-password"] * 2 + ["4321"] * 2):
+            p.locator("input[type=password]").nth(i).fill(v)
+        click("Einrichten")
+        p.wait_for_selector(".hero")
+        check()
+        for tab in [
+            "Fahrzeuge",
+            "Tanken",
+            "Wartung",
+            "Ersatzteile",
+            "Bestellungen",
+            "Einkaufsliste",
+            "Kennzeichen",
+            "Kosten",
+            "Übersicht",
+        ]:
+            click(tab)
+            check()
+            if tab in [
+                "Fahrzeuge",
+                "Tanken",
+                "Wartung",
+                "Ersatzteile",
+                "Bestellungen",
+                "Kennzeichen",
+            ]:
+                p.locator(".row").first.click()
+                p.wait_for_selector(".sheet")
+                check()
+                click("Abbrechen")
+        click("Tanken")
+        click("Tankung")
+        p.get_by_label("Liter", exact=True).fill("41")
+        p.get_by_label("Preis pro Liter (€)").fill("1.50")
+        click("Speichern")
+        p.locator(".sheet").wait_for(state="detached")
+        click("Finanzen")
+        p.fill(".overlay input", "4321")
+        click("Entsperren")
+        p.wait_for_selector(".hero")
+        for tab in ["Konten", "Kategorien", "Abgleich", "Sicherung", "Buchungen"]:
+            click(tab)
+            check()
+        click("Buchung")
+        p.get_by_label("Buchungstext", exact=True).fill("Mobile test")
+        p.get_by_label("Betrag mit Vorzeichen", exact=False).fill("-12,38")
+        click("Speichern")
+        p.locator(".sheet").wait_for(state="detached")
+        p.get_by_text("Mobile test", exact=True).wait_for()
+        click("Finanzen sperren")
+        p.wait_for_selector(".hero")
+        assert "Mobile test" not in p.inner_text("body")
+        check()
+        print("PASS mobile, forms, CSP, PIN, names")
+    except:
+        print(errors, p.inner_text("body")[:470])
+        raise
+    finally:
+        server.terminate()
+        server.wait()

@@ -1,0 +1,407 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import {
+  type Row,
+  records,
+  selected,
+  singular,
+  title,
+  today,
+  amount,
+  euro,
+  net,
+  run,
+  busy,
+  save,
+  remove,
+  paired,
+  find,
+  fmt,
+  name,
+  km,
+  cost,
+} from './model';
+import { X, Plus, Trash2 } from '@lucide/vue';
+const props = defineProps<{ kind: string; item?: Row }>();
+const emit = defineEmits<{ close: [] }>();
+const fields: Record<string, string[]> = {
+  cars: [
+    'name|Bezeichnung',
+    'plate|Kennzeichen|plates',
+    'year|Baujahr|num',
+    'km|Ausgangsstand km|num',
+    'picker|Pickerl|month',
+    'bought|Anschaffungsdatum|date',
+    'price|Kaufpreis|money',
+    'fuel|Tanken berücksichtigen|check',
+    'insurance|Versicherung berücksichtigen|check',
+  ],
+  plates: ['name|Kennzeichen'],
+  fuel: [
+    'car|Fahrzeug|cars',
+    'date|Tankdatum|date',
+    'km|Kilometerstand|num',
+    'trip|Strecke km|num',
+    'litres|Liter|num',
+    'rate|Preis pro Liter (€)|num',
+    'full|Vollgetankt|check',
+    'note|Notiz',
+  ],
+  service: [
+    'car|Fahrzeug|cars',
+    'date|Datum|date',
+    'km|Kilometerstand|num',
+    'type|Art|type',
+    'name|Arbeit',
+    'cost|Weitere Kosten|money',
+    'next|Nächster Termin|date',
+    'nextKm|Nächste Wartung km|num',
+    'note|Notiz',
+  ],
+  parts: [
+    'oem|OEM-Hauptnummer',
+    'name|Bezeichnung',
+    'aliases|Weitere OEM-Nummern',
+    'variants|Hersteller und Zubehörnummern',
+    'info|Weitere Angaben',
+    'stock|Lagerbestand|num',
+    'minimum|Mindestbestand|num',
+    'unit|Einheit',
+    'price|Stückpreis|money',
+  ],
+  orders: [
+    'name|Lieferant',
+    'invoice|Bestellnummer',
+    'date|Bestelldatum|date',
+    'shipping|Versand|money',
+    'discount|Rabatt|money',
+  ],
+  accounts: [
+    'name|Kontoname',
+    'start|Startdatum|date',
+    'opening|Anfangssaldo|money',
+  ],
+  categories: ['name|Kategorie', 'parent|Übergeordnete Kategorie'],
+  tx: [
+    'account|Konto|accounts',
+    'date|Datum|date',
+    'name|Buchungstext',
+    'amount|Betrag mit Vorzeichen|money',
+    'category|Kategorie|categories',
+    'note|Verwendungszweck',
+  ],
+  transfer: [
+    'account|Von Konto|accounts',
+    'to|Auf Konto|accounts',
+    'date|Datum|date',
+    'name|Buchungstext',
+    'amount|Betrag|money',
+  ],
+};
+const k = props.kind;
+const form = fields[k].map((s) => s.split('|'));
+const price = (n: number) => (n / 100).toFixed(2).replace('.', ',');
+const init: Row = {
+  date: today(),
+  start: today(),
+  account: records.accounts[0]?.id,
+  car: selected.value,
+  unit: 'Stk.',
+  type: 'Wartung',
+  name: k === 'transfer' ? 'Umbuchung' : '',
+  full: true,
+  fuel: true,
+  insurance: true,
+  km: k === 'cars' || !find('cars', selected.value) ? 0 : km(find('cars', selected.value)!),
+};
+const row = ref<Row>(
+  props.item
+    ? JSON.parse(JSON.stringify(props.item))
+    : Object.fromEntries(
+        form.map(([n, , t]) => [
+          n,
+          init[n] ??
+            (t === 'check' ? false : ['money', 'num'].includes(t) ? 0 : ''),
+        ]),
+      ),
+);
+const d = row.value;
+for (const [n, , t] of form) if (t === 'money') d[n] = price(d[n] || 0);
+if (k === 'parts') {
+  d.cars ??= [];
+  d.screws ??= [];
+}
+if (['orders', 'service'].includes(k)) {
+  d.items ??= [];
+  for (const x of d.items) x.price = price(x.price);
+}
+const end = ref(today()),
+  known = ref(''),
+  filter = ref(''),
+  assigned = ref(false);
+const quick = computed(() =>
+  records.parts.filter(
+    (p) =>
+      p.cars.includes(d.car) &&
+      /^(ölfilter|luftfilter|innenraumfilter|dieselfilter|ölablassschraube|motoröl)$/i.test(
+        p.name,
+      ),
+  ),
+);
+const stock = computed(() =>
+  records.parts.filter(
+    (p) =>
+      (!assigned.value || p.cars.includes(d.car)) &&
+      [p.oem, p.name, p.variants, p.aliases]
+        .join(' ')
+        .toLowerCase()
+        .includes(filter.value.toLowerCase()),
+  ),
+);
+function line(id = '') {
+  const part = find('parts', id);
+  d.items.push({
+    part: id,
+    car: '',
+    name: '',
+    maker: '',
+    number: '',
+    friend: '',
+    qty: 1,
+    price: price(part?.price || 0),
+  });
+}
+function value() {
+  const v = JSON.parse(JSON.stringify(d));
+  for (const [n, , t] of form) {
+    if (t === 'money') v[n] = amount(d[n]);
+    if (t === 'num') v[n] = Number(d[n] || 0);
+  }
+  if (v.items)
+    for (const x of v.items) {
+      x.qty = Number(x.qty);
+      x.price = amount(x.price);
+    }
+  return v;
+}
+const total = computed(() => {
+  try {
+    return euro(cost(value()));
+  } catch {
+    return 'Betrag prüfen';
+  }
+});
+function submit() {
+  run(async () => {
+    await save(k, value());
+    emit('close');
+  });
+}
+function calc() {
+  run(async () => {
+    if (!end.value || !d.start || end.value < d.start)
+      throw Error('Stichtag und Startdatum prüfen.');
+    d.opening = price(amount(known.value) - net(d, end.value));
+  });
+}
+</script>
+<template>
+  <div class="overlay">
+    <form class="sheet" @submit.prevent="submit">
+      <div class="line">
+        <h2>{{ singular[k] }}</h2>
+        <button type="button" aria-label="Schließen" @click="emit('close')">
+          <X />
+        </button>
+      </div>
+      <template v-if="paired(d)"
+        ><p>
+          Diese Umbuchung gehört zu einem Buchungspaar. Für eine Änderung beide
+          Seiten löschen und neu anlegen.
+        </p></template
+      >
+      <template v-else>
+        <div class="grid">
+          <label
+            v-for="[n, l, t] in form"
+            :key="n"
+            :class="{
+              check: t === 'check',
+              wide: ['name', 'note', 'variants', 'info'].includes(n),
+            }"
+          >
+            <span>{{ l }}{{ t === 'money' ? ' (€)' : '' }}</span>
+            <input v-if="t === 'check'" type="checkbox" v-model="d[n]" />
+            <select v-else-if="records[t]" v-model="d[n]">
+              <option value="">Auswählen</option>
+              <option v-for="x in records[t]" :value="x.id">
+                {{ title(t, x) }}
+              </option>
+            </select>
+            <select v-else-if="t === 'type'" v-model="d[n]">
+              <option
+                v-for="s in ['Wartung', 'Service', 'Reparatur', 'Pickerl']"
+              >
+                {{ s }}
+              </option>
+            </select>
+            <input
+              v-else-if="t === 'num'"
+              type="number"
+              step="any"
+              min="0"
+              v-model.number="d[n]"
+            />
+            <input
+              v-else
+              :type="['date', 'month'].includes(t) ? t : 'text'"
+              v-model="d[n]"
+              :required="['name', 'date', 'start', 'oem', 'amount'].includes(n)"
+            />
+          </label>
+        </div>
+        <details v-if="k === 'accounts'">
+          <summary>Anfangssaldo berechnen</summary>
+          <p>Alle Buchungen einschließlich Stichtag müssen vollständig sein.</p>
+          <label>Stichtag<input type="date" v-model="end" /></label
+          ><label>Endsaldo laut Bank (€)<input v-model="known" /></label
+          ><button type="button" @click="calc">Berechnen</button
+          ><b> Vorschlag {{ d.opening }} €</b>
+        </details>
+        <template v-if="k === 'parts'"
+          ><h3>Fahrzeugzuordnung</h3>
+          <label class="check" v-for="c in records.cars"
+            ><input type="checkbox" v-model="d.cars" :value="c.id" />{{
+              c.name
+            }}</label
+          >
+          <details v-if="/schraub/i.test(d.name)">
+            <summary>Schrauben im Set</summary>
+            <label
+              class="check"
+              v-for="x in records.parts.filter(
+                (p) =>
+                  p.id !== d.id && /schraub/i.test(p.name) && !p.screws.length,
+              )"
+              ><input type="checkbox" v-model="d.screws" :value="x.id" />{{
+                title('parts', x)
+              }}</label
+            >
+          </details></template
+        >
+        <template v-if="d.items">
+          <div class="line">
+            <h3>Positionen</h3>
+            <button v-if="k === 'orders'" type="button" @click="line()">
+              <Plus />Position
+            </button>
+          </div>
+          <template v-if="k === 'service'"
+            ><div class="bar">
+              <button v-for="p in quick" type="button" @click="line(p.id)">
+                {{ p.name }}
+              </button>
+            </div>
+            <details>
+              <summary>Ersatzteile hinzufügen</summary>
+              <input
+                placeholder="OEM, Name oder Hersteller"
+                v-model="filter"
+              /><label class="check"
+                ><input v-model="assigned" type="checkbox" />Nur zugeordnete
+                Teile</label
+              >
+              <div class="choices">
+                <button type="button" v-for="p in stock" @click="line(p.id)">
+                  {{ title('parts', p) }} · {{ fmt(p.stock) }} {{ p.unit }}
+                </button>
+              </div>
+            </details></template
+          >
+          <div class="sub" v-for="(x, i) in d.items" :key="i">
+            <div class="line">
+              <b
+                >{{ Number(i) + 1 }} ·
+                {{ x.part ? name('parts', x.part) : 'Freie Position' }}</b
+              ><button
+                type="button"
+                @click="d.items.splice(i, 1)"
+                aria-label="Position entfernen"
+              >
+                <Trash2 />
+              </button>
+            </div>
+            <template v-if="k === 'orders'"
+              ><label
+                >Artikel<select
+                  v-model="x.part"
+                  @change="
+                    x.price = price(find('parts', x.part)?.price || 0);
+                    x.friend = '';
+                  "
+                >
+                  <option value="">Nur in der Bestellung</option>
+                  <option v-for="p in records.parts" :value="p.id">
+                    {{ title('parts', p) }}
+                  </option>
+                </select></label
+              >
+              <label v-if="x.part"
+                >Fahrzeug<select v-model="x.car">
+                  <option value="">Lager</option>
+                  <option v-for="c in records.cars" :value="c.id">
+                    {{ c.name }}
+                  </option>
+                </select></label
+              >
+              <div v-else class="grid">
+                <label
+                  >Artikelname<input
+                    v-model="x.name"
+                    required
+                    @input="x.car = ''" /></label
+                ><label
+                  >Für wen?<input v-model="x.friend" @input="x.car = ''"
+                /></label>
+              </div>
+              <div class="grid">
+                <label>Hersteller<input v-model="x.maker" /></label
+                ><label>Teilenummer<input v-model="x.number" /></label></div
+            ></template>
+            <div class="grid">
+              <label
+                >Menge<input
+                  v-model.number="x.qty"
+                  type="number"
+                  min="0.001"
+                  step="any"
+                  required /></label
+              ><label
+                >Einzelpreis (€)<input v-model="x.price" required
+              /></label>
+            </div></div
+        ></template>
+        <b v-if="d.items || k === 'fuel'">Gesamt {{ total }}</b>
+      </template>
+      <div class="line">
+        <button
+          type="button"
+          v-if="item"
+          :disabled="busy"
+          class="negative"
+          @click="
+            run(async () => {
+              await remove(k, d);
+              emit('close');
+            })
+          "
+        >
+          Löschen</button
+        ><button type="button" @click="emit('close')">Abbrechen</button
+        ><button v-if="!paired(d)" class="primary" :disabled="busy">
+          Speichern
+        </button>
+      </div>
+    </form>
+  </div>
+</template>

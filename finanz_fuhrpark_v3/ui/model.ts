@@ -1,0 +1,213 @@
+import { shallowReactive, ref, watch } from 'vue';
+export type Row = Record<string, any>;
+export const fleet = ['cars', 'plates', 'fuel', 'service', 'parts', 'orders'];
+export const finance = ['accounts', 'tx', 'categories', 'matches'];
+export const records = shallowReactive<Record<string, Row[]>>(
+  Object.fromEntries([...fleet, ...finance].map((k) => [k, []])),
+);
+export const label: Record<string, string> = {
+  home: 'Übersicht',
+  cars: 'Fahrzeuge',
+  fuel: 'Tanken',
+  service: 'Wartung',
+  parts: 'Ersatzteile',
+  orders: 'Bestellungen',
+  plates: 'Kennzeichen',
+  stats: 'Kosten',
+  shop: 'Einkaufsliste',
+  tx: 'Buchungen',
+  accounts: 'Konten',
+  categories: 'Kategorien',
+  transfer: 'Umbuchung',
+  matches: 'Abgleich',
+  settings: 'Sicherung',
+};
+export const singular: Record<string, string> = {
+  cars: 'Fahrzeug',
+  fuel: 'Tankung',
+  service: 'Arbeit',
+  parts: 'Ersatzteil',
+  orders: 'Bestellung',
+  plates: 'Kennzeichen',
+  tx: 'Buchung',
+  accounts: 'Konto',
+  categories: 'Kategorie',
+  transfer: 'Umbuchung',
+};
+export const today = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 10);
+export const date = (v: string) => (v ? v.split('-').reverse().join('.') : '–');
+export const fmt = (n: number) =>
+  n.toLocaleString('de-AT', { maximumFractionDigits: 3 });
+export const euro = (n: number) =>
+  (n / 100).toLocaleString('de-AT', { style: 'currency', currency: 'EUR' });
+export const amount = (x: any) => {
+  const s = String(x ?? 0)
+    .trim()
+    .replace(/[\s€]/g, '')
+    .replace(/\.(?=\d{3}(?:\.|,|$))/g, '')
+    .replace(',', '.');
+  if (!/^[+-]?\d+(\.\d{1,2})?$/.test(s))
+    throw Error('Betrag prüfen, z. B. 1.234,56.');
+  return Math.round(Number(s) * 100);
+};
+export const title = (k: string, x?: Row) =>
+  !x
+    ? 'Nicht zugeordnet'
+    : k === 'parts'
+      ? [x.oem, x.name].join(' · ')
+      : k === 'categories'
+        ? [x.parent, x.name].filter(Boolean).join(' / ')
+        : x.name || label[k];
+export const find = (k: string, id: string) =>
+  records[k]?.find((x) => x.id === id);
+export const name = (k: string, id: string) => title(k, find(k, id));
+export const sum = (xs: Row[], value: (x: Row) => number) =>
+  xs.reduce((a, x) => a + value(x), 0);
+export const cost = (x: Row) =>
+  x.litres
+    ? Math.round(x.litres * x.rate * 100)
+    : sum(x.items || [], (i) => Math.round(i.price * i.qty)) +
+      (x.cost || 0) +
+      (x.shipping || 0) -
+      (x.discount || 0);
+export const net = (a: Row, day: string) =>
+  sum(
+    records.tx.filter(
+      (t) => t.account === a.id && t.date >= a.start && t.date <= day,
+    ),
+    (t) => t.amount,
+  );
+export const paired = (t: Row) => t.bankId?.startsWith('pair:');
+export const km = (c: Row) =>
+  [...records.service, ...records.fuel].reduce(
+    (n, t) => (t.car === c.id ? Math.max(n, t.km) : n),
+    c.km,
+  );
+export const lines = (part: string) =>
+  records.orders
+    .flatMap((o) =>
+      o.items
+        .filter((i: Row) => i.part === part)
+        .map((i: Row) => ({ ...i, date: o.date, dealer: o.name })),
+    )
+    .sort((a, b) => b.date.localeCompare(a.date));
+export const selected = ref('');
+export const car = () => find('cars', selected.value);
+export const section = ref('home'),
+  unlocked = ref(false),
+  logged = ref(false),
+  message = ref(''),
+  error = ref(''),
+  busy = ref(false);
+let toastTimer: ReturnType<typeof setTimeout>;
+watch(message,(v)=>{ clearTimeout(toastTimer); if(v) toastTimer=setTimeout(()=>message.value='',2400) });
+let token = '',
+  epoch = 0;
+export function clear(all = false) {
+  epoch++;
+  unlocked.value = false;
+  for (const k of all ? [...fleet, ...finance] : finance) records[k] = [];
+  if (all) {
+    token = '';
+    logged.value = false;
+    selected.value = '';
+  }
+  section.value = 'home';
+  message.value = '';
+  error.value = '';
+}
+export async function call(path: string, body: Row = {}) {
+  const generation = epoch;
+  const r = await fetch('api/' + path, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + token,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+  });
+  if (generation !== epoch) throw Error('Ansicht geschlossen.');
+  if (path === 'template' && r.ok) return r.blob();
+  const data = await r.json();
+  if (generation !== epoch) throw Error('Ansicht geschlossen.');
+  if (!r.ok) {
+    if (r.status === 401) clear(true);
+    throw Error(data.error || 'Eingabe prüfen.');
+  }
+  if (data.token) token = data.token;
+  return data;
+}
+export async function load(kinds: string[]) {
+  const d = await call('list', { kinds });
+  Object.assign(records, d);
+  if ((selected.value || kinds.includes('cars')) && !car()) selected.value = records.cars[0]?.id || '';
+}
+export async function run(fn: () => Promise<void>) {
+  if (busy.value) return;
+  busy.value = true;
+  message.value = error.value = '';
+  try {
+    await fn();
+  } catch (e) {
+    error.value = (e as Error).message;
+  } finally {
+    busy.value = false;
+  }
+}
+async function refreshParts(previous?:Row,current?:Row){
+ const ids=[...new Set<string>([...(previous?.items||[]), ...(current?.items||[])].map(x=>x.part).filter(Boolean))]
+ if(!ids.length)return
+ const updates:Row[]=await call('parts',{ids})
+ const byId=new Map(updates.map(x=>[x.id,x]))
+ records.parts=records.parts.map(p=>byId.get(p.id)||p)
+}
+export async function save(kind: string, value: Row) {
+  if (kind === 'transfer') {
+    const pair=await call('transfer',{value});records.tx=[...pair,...records.tx];
+  } else {
+    const saved = await call('save', { kind, value });
+    const list = records[kind];
+    records[kind] = value.id
+      ? list.map((x) => (x.id === saved.id ? saved : x))
+      : [saved, ...list];
+    if (kind === 'cars') selected.value = saved.id;
+    if (['service', 'orders'].includes(kind)) await refreshParts(list.find(x=>x.id===value.id),saved);
+  }
+  message.value = 'Gespeichert';
+}
+export async function remove(kind: string, x: Row) {
+  if (
+    !confirm(
+      paired(x)
+        ? 'Beide Seiten der Umbuchung löschen?'
+        : 'Eintrag wirklich löschen?',
+    )
+  )
+    return;
+  await call('delete', { kind, value: { id: x.id, rev: x.rev } });
+  records[kind] = records[kind].filter(
+    (t) => t.id !== x.id && (!paired(x) || x.bankId !== 'pair:' + t.id),
+  );
+  if (['service', 'orders'].includes(kind)) await refreshParts(x);
+  if (selected.value && !car()) selected.value = records.cars[0]?.id || '';
+  message.value = 'Gelöscht';
+}
+export function download(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob),
+    a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+export const fileData = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1]);
+    reader.onerror = () => reject(Error('Lesefehler'));
+    reader.readAsDataURL(file);
+  });
