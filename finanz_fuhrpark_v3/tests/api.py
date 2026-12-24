@@ -109,7 +109,7 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
         == 5215
     )
     print("5215 CSV", round(time.monotonic() - t, 3), "s")
-    assert a == get("accounts")[0]
+    assert get("accounts")[0] == dict(a, catalog=True, rev=a["rev"]+1)
     rec = get("tx")[-1]
     orig = ledger.decode
     calls = []

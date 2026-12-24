@@ -80,13 +80,7 @@ const years = computed(() =>
     .sort()
     .reverse(),
 );
-const spending = computed(() => {
-  const map = new Map<string, number>();
-  for (const t of ledger.value)
-    if (t.amount < 0)
-      map.set(t.category, (map.get(t.category) || 0) - t.amount);
-  return Array.from(map).sort((a, b) => b[1] - a[1]);
-});
+import CategoryView from './CategoryView.vue';
 function insurance(c: Row) {
   if (!c.insurance || !c.plate) return 0;
   const group = records.cars.filter((x) => x.plate === c.plate && x.insurance);
@@ -204,16 +198,7 @@ function expense(c: Row) {
         }}</b>
       </div>
     </div>
-    <h2>Ausgaben nach Kategorie</h2>
-    <div class="list">
-      <div class="row" v-for="[id, n] in spending">
-        <span
-          >{{ name('categories', id)
-          }}<progress :value="n" :max="spending[0][1]" /></span
-        ><b>{{ euro(n) }}</b>
-      </div>
-      <p v-if="!spending.length">Keine Ausgaben erfasst.</p>
-    </div>
+    <CategoryView :year="year" />
     <h2>Versicherung nach Fahrzeug</h2>
     <p>Je Kennzeichen gleichmäßig auf die aktivierten Fahrzeuge verteilt.</p>
     <div class="list">

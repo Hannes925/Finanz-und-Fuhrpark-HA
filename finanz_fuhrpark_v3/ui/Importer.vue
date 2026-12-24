@@ -19,6 +19,7 @@ const target = ref(
     : selected.value,
 );
 const file = ref<File>();
+const repair = ref(false);
 function template(format: string) {
   run(async () =>
     download(
@@ -66,24 +67,65 @@ function apply() {
       message.value = summary(result);
       return;
     }
-    if (
-      !confirm(
-        props.kind === 'tx'
-          ? 'Buchungen in „' +
-              records.accounts.find((a) => a.id === target.value)?.name +
-              '“ importieren? Vorher sichern. Ohne Bank-ID können Buchungen doppelt importiert werden.'
-          : 'Datei übernehmen? Vorher eine Sicherung erstellen.',
-      )
-    )
-      return;
-    const r = await call('import', {
+    const input = {
       kind: props.kind,
       file: await fileData(file.value),
       target: target.value,
-    });
-    await load(props.kind === 'tx' ? ['categories', 'tx'] : [props.kind]);
+      repair: repair.value,
+    };
+    if (props.kind === 'tx') {
+      const preview = await call('import', { ...input, preview: true });
+      const account = records.accounts.find((a) => a.id === target.value);
+      const summary = [
+        'Konto „' + account?.name + '“',
+        'Hauptkategorie: ' +
+          (preview.mapping.main || '–') +
+          ' · Unterkategorie: ' +
+          (preview.mapping.sub || '–') +
+          ' · Verwendungszweck: ' +
+          (preview.mapping.note || '–'),
+        preview.ambiguous.length
+          ? 'Mehrdeutige Treffer übersprungen (Zeilen ' +
+            preview.ambiguous.slice(0, 20).join(', ') +
+            (preview.ambiguous.length > 20 ? ' …' : '') +
+            ')'
+          : '',
+        preview.paired.length
+          ? 'Bereits als Umbuchung erfasst (Zeilen ' +
+            preview.paired.slice(0, 20).join(', ') +
+            ')'
+          : '',
+        preview.added +
+          ' neue Buchungen · ' +
+          preview.updated +
+          ' Korrekturen · ' +
+          preview.skipped +
+          ' übersprungen',
+        preview.created.length + ' neue Kategorien',
+        preview.created.slice(0, 10).join(', ') +
+          (preview.created.length > 10 ? ' …' : ''),
+        preview.transfers
+          ? preview.transfers +
+            ' Gegenbuchungen auf ' +
+            preview.destinations.join(', ')
+          : '',
+        repair.value
+          ? 'Kategorie und Verwendungszweck vorhandener Treffer ersetzen? Vorher sichern.'
+          : 'Jetzt importieren? Ohne Bank-ID kann ein erneuter Import Duplikate anlegen.',
+      ];
+      if (!confirm(summary.filter(Boolean).join('\n'))) return;
+    } else if (!confirm('Datei übernehmen? Vorher eine Sicherung erstellen.'))
+      return;
+    const r = await call('import', input);
+    await load(
+      props.kind === 'tx' ? ['categories', 'accounts', 'tx'] : [props.kind],
+    );
     emit('imported');
-    message.value = r.added + ' übernommen, ' + r.skipped + ' übersprungen';
+    message.value =
+      (r.updated || r.added) +
+      (repair.value ? ' korrigiert, ' : ' übernommen, ') +
+      r.skipped +
+      ' übersprungen';
   });
 }
 </script>
@@ -98,10 +140,28 @@ function apply() {
         <button @click="template('csv')">CSV-Vorlage</button
         ><button @click="template('xlsx')">Excel-Vorlage</button>
       </div>
-      <p v-if="kind === 'tx'">
-        Betrag mit Vorzeichen verwenden. Anfangssaldo und Startdatum bleiben
-        unverändert. Buchungen vor dem Startdatum zählen nicht zum Saldo.
-      </p>
+      <template v-if="kind === 'tx'">
+        <label
+          >Importmodus<select v-model="repair">
+            <option :value="false">Neue Buchungen importieren</option>
+            <option :value="true">Bestehende Buchungen korrigieren</option>
+          </select></label
+        >
+        <p v-if="repair">
+          Originaldatei auswählen. Nur eindeutige Treffer im Zielkonto werden
+          korrigiert. Der Abgleich verwendet die Bank-ID oder Datum, Betrag und
+          Buchungstext. Bestehende Umbuchungen werden übersprungen.
+        </p>
+        <p>
+          Hauptkategorie, Unterkategorie und Verwendungszweck in getrennten
+          Spalten angeben. Nach dem ersten Kategorieimport neue Kategorien unter
+          Einstellungen anlegen.
+        </p>
+        <p>
+          Für „Sparen / Sparen“ das Ziel in den Kontoeinstellungen festlegen.
+          Bei genau einem Sparkonto wird es automatisch erkannt.
+        </p>
+      </template>
       <p v-if="kind === 'parts'">
         Fahrzeugnamen mit Semikolon trennen. Bestehende OEM-Nummern werden
         übersprungen. Stücklisten werden als Text übernommen.

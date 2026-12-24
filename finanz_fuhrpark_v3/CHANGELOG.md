@@ -1,3 +1,11 @@
+# 3.1.10
+
+- Buchungen über benannte Spalten importieren. Verwendungszweck als eigenen Text einschließlich Leerzeichen und Zeilenumbrüchen erhalten.
+- Kategorien beim ersten Kategorieimport anlegen und spätere Dateien gegen den Katalog prüfen.
+- Vorhandene Buchungen mit der Originaldatei korrigieren. Vorschau vor der Übernahme.
+- Sparen / Sparen als Umbuchung auf das zugeordnete Sparkonto erfassen.
+- Hauptkategorien, Unterkategorien und einzelne Buchungen in der Übersicht aufklappen.
+
 # 3.1.9
 
 - Über die Finanzeinstellungen von der Demo zu einem leeren Bestand wechseln. Das Update selbst verändert keine Einträge.

@@ -298,6 +298,7 @@ export async function save(kind: string, value: Row) {
     records[kind] = value.id
       ? list.map((x) => (x.id === saved.id ? saved : x))
       : [saved, ...list];
+    if (kind === 'tx' && paired(saved)) await load(['tx']);
     if (kind === 'cars') selected.value = saved.id;
     if (['service', 'orders'].includes(kind))
       await refreshParts(

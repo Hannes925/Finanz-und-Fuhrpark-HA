@@ -15,9 +15,9 @@ SCHEMA = {
     "parts": "name oem info price:c aliases variants alternatives:choices cars:*cars screws:*parts stock:n minimum:n unit",
     "freight": "name shipping:c",
     "orders": "name date:d invoice shipping:c discount:c items:lines",
-    "accounts": "name start:d opening:c",
+    "accounts": "name start:d opening:c savings catalog:b",
     "categories": "name parent",
-    "tx": "account:@accounts date:d name amount:c category:@categories note bankId",
+    "tx": "account:@accounts date:d name amount:c category:@categories note bankId sourceRef",
     "matches": "tx:@tx target:target",
 }
 FIELDS = {
@@ -140,8 +140,10 @@ def normalize(db, k, value, id):
                 )
             else:
                 v = v or ""
-                check(isinstance(v, str) and len(v) <= 2000)
-                v = v.strip()
+                purpose = k == "tx" and n == "note"
+                check(isinstance(v, str) and len(v) <= (32767 if purpose else 2000))
+                if not purpose:
+                    v = v.strip()
                 if t == "d" and v:
                     check(date.fromisoformat(v).isoformat() == v, "Datum prüfen.")
             result[n] = v
@@ -225,6 +227,18 @@ def put(db, s, k, value, internal=False):
         )
     if k == "tx" and not internal:
         check(not v["bankId"].startswith("pair:"), "Ungültige Bankreferenz.")
+    if k == "accounts" and not internal:
+        if v["savings"]:
+            check(v["savings"] != id, "Ein anderes Sparkonto auswählen.")
+            one(db, s, v["savings"], "accounts")
+        if old:
+            v["catalog"] = decode(s, old).get("catalog", False)
+    if k == "tx" and not internal and v["category"]:
+        category = one(db, s, v["category"], "categories")
+        if is_saving(category):
+            target = savings_target(rows(db, s, "accounts"), v["account"])
+            if target:
+                return book_savings(db, s, {**v, "id":id, "rev":value.get("rev")}, target)
     if k == "matches":
         tx = one(db, s, v["tx"], "tx")
         check(
@@ -294,6 +308,9 @@ def movement(db, s, k, old, new):
 def remove(db, s, k, v):
     item = one(db, s, v["id"], k)
     check(item["rev"] == v["rev"], "Zwischenzeitlich geändert.", 409)
+    if k == "accounts":
+        check(not any(a.get("savings") == item["id"] for a in rows(db,s,k)),
+              "Bitte zuerst die Sparkonto-Zuordnung lösen.")
     if k in ("orders", "service"):
         movement(db, s, k, item, {})
     if k == "tx" and item.get("bankId", "").startswith("pair:"):
@@ -327,3 +344,36 @@ def transfer(db, s, v):
             True,
         )
     return [one(db, s, id, "tx") for id in (a, b)]
+
+
+def is_saving(category):
+    return all(category[k].strip().casefold() == "sparen" for k in ("parent", "name"))
+
+
+def savings_target(accounts, account):
+    source = next(a for a in accounts if a["id"] == account)
+    if source.get("savings"):
+        check(any(a["id"] == source["savings"] and a["id"] != account for a in accounts),
+              "Sparkonto in den Kontoeinstellungen prüfen.")
+        return source["savings"]
+    def savings(a):
+        return "sparkonto" in a["name"].casefold()
+    if savings(source) or any(a.get("savings") == account for a in accounts):
+        return ""
+    options = [a for a in accounts if savings(a)]
+    check(len(options) == 1, "Bitte unter Kontoeinstellungen das Sparkonto für Sparen / Sparen auswählen.")
+    return options[0]["id"]
+
+
+def book_savings(db, s, source, target):
+    check(not db.execute("SELECT 1 FROM edges e JOIN records r ON r.id=e.src "
+                         "WHERE e.dst=? AND r.kind='matches'", (source["id"],)).fetchone(),
+          "Zuerst den Fuhrparkabgleich dieser Buchung lösen.")
+    other = secrets.token_hex(16)
+    source["sourceRef"] = source.get("bankId", "")
+    source["bankId"] = "pair:" + other
+    saved = put(db, s, "tx", source, True)
+    put(db, s, "tx", dict(id=other, name=saved["name"], account=target,
+        date=saved["date"], amount=-saved["amount"], category=saved["category"],
+        note=saved["note"], bankId="pair:"+saved["id"]), True)
+    return saved

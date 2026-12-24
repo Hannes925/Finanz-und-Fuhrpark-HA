@@ -593,3 +593,26 @@ progress {
 .shop-item > small {
   color: #985207;
 }
+.branches {
+  background: #edf5f2;
+  padding: 8px;
+  display: grid;
+  gap: 6px;
+}
+.branches > .row {
+  border-radius: 8px;
+  background: #ffffffa8;
+}
+.branches > .row.chosen {
+  color: #064a3a;
+  background: #cbeee2;
+}
+.purpose {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.categories progress {
+  display: block;
+  width: 100%;
+}

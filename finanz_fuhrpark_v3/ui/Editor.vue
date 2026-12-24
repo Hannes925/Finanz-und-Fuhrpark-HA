@@ -103,8 +103,12 @@ const fields: Record<string, string[]> = {
     'name|Kontoname',
     'start|Startdatum|date',
     'opening|Anfangssaldo|money',
+    'savings|Sparkonto für Sparen / Sparen|accounts',
   ],
-  categories: ['name|Kategorie', 'parent|Übergeordnete Kategorie'],
+  categories: [
+    'name|Kategoriename',
+    'parent|Hauptkategorie (leer für eigene Hauptkategorie)',
+  ],
   tx: [
     'account|Konto|accounts',
     'date|Datum|date',
@@ -377,8 +381,20 @@ function calc() {
         ><p>
           Diese Umbuchung gehört zu einem Buchungspaar. Für eine Änderung beide
           Seiten löschen und neu anlegen.
-        </p></template
-      >
+        </p>
+        <b
+          >{{ date(d.date) }} · {{ euro(d.amount) }} ·
+          {{ name('accounts', d.account) }}</b
+        >
+        <span>{{ d.name }} · {{ name('categories', d.category) }}</span>
+        <label
+          >Verwendungszweck<textarea
+            readonly
+            :value="d.note"
+            rows="4"
+          ></textarea>
+        </label>
+      </template>
       <template v-else>
         <div class="grid">
           <template v-for="[n, l, t] in form" :key="n">
@@ -420,6 +436,7 @@ function calc() {
                 check: t === 'check',
                 wide: [
                   'name',
+                  'savings',
                   'vin',
                   'prCodes',
                   'note',
@@ -435,8 +452,19 @@ function calc() {
                 :disabled="!!accountId && n === 'account' && !item"
                 v-model="d[n]"
               >
-                <option value="">Auswählen</option>
-                <option v-for="x in records[t]" :value="x.id">
+                <option value="">
+                  {{
+                    n === 'savings'
+                      ? 'Automatisch bei eindeutigem Sparkonto'
+                      : 'Auswählen'
+                  }}
+                </option>
+                <option
+                  v-for="x in records[t].filter(
+                    (x) => n !== 'savings' || x.id !== d.id,
+                  )"
+                  :value="x.id"
+                >
                   {{ title(t, x) }}
                 </option>
               </select>
@@ -460,6 +488,24 @@ function calc() {
                 "
                 v-model.number="d[n]"
               />
+              <template v-else-if="n === 'parent'">
+                <input list="category-roots" v-model="d.parent" />
+                <datalist id="category-roots">
+                  <option
+                    v-for="root in new Set(
+                      records.categories.map((c) => c.parent || c.name),
+                    )"
+                    :value="root"
+                  />
+                </datalist>
+              </template>
+              <textarea
+                v-else-if="k === 'tx' && n === 'note'"
+                v-model="d[n]"
+                rows="4"
+                maxlength="32767"
+                spellcheck="false"
+              ></textarea>
               <textarea
                 v-else-if="n === 'prCodes'"
                 rows="3"

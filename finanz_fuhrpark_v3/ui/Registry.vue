@@ -196,7 +196,10 @@ function info(x: Row) {
       return [
         date(x.date),
         name('accounts', x.account),
-        paired(x) ? 'Umbuchung' : name('categories', x.category),
+        paired(x)
+          ? 'Umbuchung' +
+            (x.category ? ' · ' + name('categories', x.category) : '')
+          : name('categories', x.category),
         x.date < find('accounts', x.account)?.start ? 'Vor Kontostart' : '',
       ]
         .filter(Boolean)

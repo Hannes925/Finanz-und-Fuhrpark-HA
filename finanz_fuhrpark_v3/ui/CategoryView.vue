@@ -1,0 +1,167 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import { type Row, records, paired, euro, name, date } from './model';
+import { onBack } from './back';
+import Editor from './Editor.vue';
+const props = defineProps<{ year: string }>();
+const mode = ref('Ausgaben');
+const parent = ref<string>();
+const child = ref<string>();
+const selected = ref<Row>();
+const limit = ref(50);
+function reset() {
+  parent.value = child.value = undefined;
+  limit.value = 50;
+}
+watch([mode, () => props.year], reset);
+onBack(() => {
+  if (child.value !== undefined) {
+    child.value = undefined;
+    return true;
+  }
+  if (parent.value !== undefined) {
+    reset();
+    return true;
+  }
+  return false;
+});
+type Branch = { key: string; label: string; amount: number; entries: Row[] };
+type Root = Branch & { children: Map<string, Branch> };
+const groups = computed(() => {
+  const map = new Map<string, Root>();
+  const cats = new Map(records.categories.map((c) => [c.id, c]));
+  for (const row of records.tx) {
+    if (props.year && !row.date.startsWith(props.year)) continue;
+    if (
+      mode.value === 'Umbuchungen'
+        ? !paired(row) || row.amount >= 0
+        : paired(row) ||
+          (mode.value === 'Ausgaben' ? row.amount >= 0 : row.amount <= 0)
+    )
+      continue;
+    const cat = cats.get(row.category);
+    const label = cat ? cat.parent || cat.name : 'Ohne Kategorie';
+    const key = cat ? 'cat:' + label.trim().toLowerCase() : 'none';
+    let root = map.get(key);
+    if (!root) {
+      root = { key, label, amount: 0, entries: [], children: new Map() };
+      map.set(key, root);
+    }
+    const value = Math.abs(row.amount);
+    root.amount += value;
+    root.entries.push(row);
+    const subkey = row.category || 'none';
+    let sub = root.children.get(subkey);
+    if (!sub) {
+      sub = {
+        key: subkey,
+        label: cat?.parent ? cat.name : 'Ohne Unterkategorie',
+        amount: 0,
+        entries: [],
+      };
+      root.children.set(subkey, sub);
+    }
+    sub.amount += value;
+    sub.entries.push(row);
+  }
+  return [...map.values()].sort((a, b) => b.amount - a.amount);
+});
+function expand(g: Root) {
+  if (parent.value === g.key) {
+    reset();
+    return;
+  }
+  parent.value = g.key;
+  child.value = undefined;
+  limit.value = 50;
+  if (
+    g.children.size === 1 &&
+    g.children.values().next().value?.label === 'Ohne Unterkategorie'
+  )
+    child.value = 'all';
+}
+function select(key: string) {
+  child.value = child.value === key ? undefined : key;
+  limit.value = 50;
+}
+const transactions = computed(() => {
+  const group = groups.value.find((g) => g.key === parent.value);
+  const items =
+    child.value === 'all'
+      ? group?.entries
+      : group?.children.get(child.value || '')?.entries;
+  return [...(items || [])].sort((a, b) => b.date.localeCompare(a.date));
+});
+</script>
+<template>
+  <h2>{{ mode }} nach Kategorie</h2>
+  <label
+    >Auswertung<select v-model="mode">
+      <option>Ausgaben</option>
+      <option>Einnahmen</option>
+      <option>Umbuchungen</option>
+    </select></label
+  >
+  <small v-if="mode === 'Umbuchungen'"
+    >Jede Umbuchung erscheint einmal auf der Abbuchungsseite.</small
+  >
+  <div class="list categories">
+    <section v-for="g in groups" :key="g.key">
+      <button class="row" :aria-expanded="parent === g.key" @click="expand(g)">
+        <span
+          >{{ g.label
+          }}<progress :value="g.amount" :max="groups[0].amount" /></span
+        ><b>{{ euro(g.amount) }}</b
+        >{{ parent === g.key ? '−' : '+' }}
+      </button>
+      <div v-if="parent === g.key" class="branches">
+        <button
+          v-for="sub in [...g.children.values()].sort(
+            (a, b) => b.amount - a.amount,
+          )"
+          :key="sub.key"
+          class="row"
+          :class="{ chosen: child === sub.key }"
+          @click="select(sub.key)"
+        >
+          <span
+            >{{ sub.label
+            }}<small>{{ sub.entries.length }} Buchungen</small></span
+          ><b>{{ euro(sub.amount) }}</b>
+        </button>
+        <button
+          class="row"
+          :class="{ chosen: child === 'all' }"
+          @click="select('all')"
+        >
+          Alle Buchungen dieser Hauptkategorie ({{ g.entries.length }})
+        </button>
+        <div class="list" v-if="transactions.length">
+          <button
+            class="row"
+            v-for="t in transactions.slice(0, limit)"
+            :key="t.id"
+            @click="selected = t"
+          >
+            <span
+              ><strong>{{ t.name }}</strong
+              ><small
+                >{{ date(t.date) }} · {{ name('accounts', t.account) }}</small
+              ><small class="purpose">{{ t.note }}</small></span
+            ><b>{{ euro(t.amount) }}</b>
+          </button>
+          <button v-if="limit < transactions.length" @click="limit += 100">
+            Weitere anzeigen
+          </button>
+        </div>
+      </div>
+    </section>
+    <p v-if="!groups.length">Keine passenden Buchungen im Zeitraum.</p>
+  </div>
+  <Editor
+    v-if="selected"
+    kind="tx"
+    :item="selected"
+    @close="selected = undefined"
+  />
+</template>

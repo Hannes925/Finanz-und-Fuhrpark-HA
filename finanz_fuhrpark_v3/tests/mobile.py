@@ -297,6 +297,17 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         p.wait_for_selector(".hero")
         p.get_by_role("button", name="Finanzen sperren").wait_for()
         assert p.locator("nav button").all_inner_texts()==["Übersicht","Konten","Abgleich","Einstellungen"]
+        p.locator(".categories button").filter(has_text="Mobilität").first.click()
+        p.locator(".branches button").filter(has_text="Tanken").first.click()
+        p.locator(".branches .list button").filter(has_text="Tankstelle Demo").first.click()
+        p.get_by_label("Verwendungszweck",exact=True).fill("  Bezug; 123\nzweite Zeile  ")
+        click("Speichern")
+        p.locator(".sheet").wait_for(state="detached")
+        assert p.locator(".purpose").first.text_content()=="  Bezug; 123\nzweite Zeile  "
+        back()
+        p.locator(".branches .list").wait_for(state="detached")
+        back()
+        p.locator(".branches").wait_for(state="detached")
         click("Einstellungen")
         click("Kategorien")
         p.get_by_role("heading",name="Kategorien").wait_for()
@@ -321,7 +332,8 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         p.locator(".hero").filter(has_text="Rücklage · Demo").wait_for()
         click("Neue Buchungen importieren")
         p.get_by_text("Import für Rücklage · Demo", exact=True).wait_for()
-        assert not p.locator("section.card select").count()
+        assert not p.locator("section.card").get_by_role("combobox",name="Zielkonto").count()
+        assert p.locator("section.card").get_by_role("combobox",name="Importmodus").count()
         from datetime import date
         p.set_input_files("input[type=file]", dict(
             name="konto.csv", mimeType="text/csv",
@@ -330,6 +342,16 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         p.once("dialog", lambda d: d.accept())
         click("Importieren")
         p.get_by_text("Nur Ruecklage", exact=True).wait_for()
+        click("Neue Buchungen importieren")
+        p.get_by_role("combobox",name="Importmodus").select_option(label="Bestehende Buchungen korrigieren")
+        p.set_input_files("input[type=file]",dict(name="fix.csv",mimeType="text/csv",
+            buffer=f"ID;Datum;Buchungstext;Verwendungszweck;Unterkategorie;Betrag;Hauptkategorie\nzz;{date.today()};Nur Ruecklage;  Mein Zweck  ;Zinsen;12,34;Bank".encode()))
+        p.once("dialog",lambda d:d.accept())
+        click("Importieren")
+        p.get_by_text("Bank / Zinsen",exact=False).first.wait_for()
+        p.get_by_text("Nur Ruecklage", exact=True).click()
+        assert p.get_by_label("Verwendungszweck",exact=True).input_value()=="  Mein Zweck  "
+        click("Abbrechen")
         click("Filter")
         click("Zurücksetzen")
         assert p.locator(".row").count() == 1

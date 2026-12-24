@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.1.9
+# Finanz und Fuhrpark 3.1.10
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.9. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.10. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -48,6 +48,20 @@ Beim Anlegen und Bearbeiten einer Bestellung den Lieferanten auswählen oder **+
 Ein Ersatzteil antippen, um Alternativen und bisherige Einkäufe zu sehen. Für jede Alternative einen Hersteller wählen oder über „+ Neuer Hersteller“ anlegen und die Zubehörnummer als Freitext eingeben. Die Auswahl entsteht aus den gespeicherten Alternativen und Bestellpositionen. Alte Sammeltexte bleiben als „Bisherige Angaben“ erhalten.
 
 Eine Bestellung antippen, um die Positionen zu öffnen. Bei einem Lagerartikel lässt sich eine gespeicherte Alternative übernehmen. Die Angaben pro Bestellung bleiben unabhängig von späteren Änderungen am Artikel. Die Ersatzteilvorlage enthält die zusätzliche Spalte Hersteller.
+
+## Excel-Buchungen und Kategorien
+
+Vor jeder Korrektur über **Finanzen → Einstellungen → Sicherung und Sicherheit** eine Sicherung herunterladen. Im betroffenen Konto **Neue Buchungen importieren → Bestehende Buchungen korrigieren** wählen. Die ursprüngliche Datei mit korrekten Spalten auswählen. Dieser Modus aktualisiert nur Kategorie und Verwendungszweck passender Buchungen. Der Abgleich verwendet die Bank-ID und prüft Datum, Betrag und Buchungstext. Fehlt die ID, müssen Datum, Betrag und Text einen eindeutigen Treffer ergeben. Mehrdeutige oder fehlende Treffer sowie bestehende Umbuchungen werden übersprungen. Die Vorschau nennt die Anzahl. Es entstehen keine neuen Ausgangsbuchungen. Bei Sparen können Gegenbuchungen entstehen. Unbenutzte alte Kategorien bleiben erhalten.
+
+Die Spalten dürfen in beliebiger Reihenfolge stehen. Im ersten Tabellenblatt in Zeile 1 die Überschriften ID, Datum, Buchungstext, Betrag, Hauptkategorie, Unterkategorie und Verwendungszweck verwenden. Die ID ist optional. Verwendungszwecke mit führenden Nullen in Excel als Text speichern. Bei CSV mit Trennzeichen im Text das Feld in doppelte Anführungszeichen setzen. Der Text der Zelle einschließlich Leerzeichen und Zeilenumbrüchen bleibt erhalten. Ohne Bank-ID kann ein erneuter normaler Import Duplikate anlegen.
+
+Beim ersten Kategorieimport werden Hauptkategorien und zugehörige Unterkategorien angelegt. Bei früheren Importen mit Bank-IDs die Einrichtung mit der Originaldatei über den Korrekturmodus abschließen. Für Folgeimporte wird der gemeinsame Katalog verwendet. Neue Kombinationen vorab unter **Einstellungen → Kategorien** anlegen. Eine unbekannte Kombination stoppt den Import mit Zeilennummer. Unter **Übersicht** eine Hauptkategorie und dann eine Unterkategorie oder alle Buchungen dieser Hauptkategorie öffnen. Der gewählte Zeitraum bleibt wirksam.
+
+## Sparen
+
+Das Sparkonto zuerst unter **Konten** anlegen. Im Ausgangskonto unter **Kontoeinstellungen → Sparkonto für Sparen / Sparen** das Ziel wählen. Ohne feste Auswahl erkennt die App genau ein Konto mit „Sparkonto“ im Namen. Bei mehreren Konten die Zuordnung für jedes Ausgangskonto festlegen. Wenn beide Kategorien „Sparen“ heißen, erzeugt die App beim Import, Korrigieren und Zuordnen eine Umbuchung mit umgekehrtem Vorzeichen auf dem Sparkonto. Der Verwendungszweck bleibt auf beiden Seiten erhalten. Umbuchungen sind von Einnahmen und Ausgaben ausgenommen.
+
+Bereits separat importierte Sparkontobewegungen vorab prüfen. Abweichende Texte und Buchungstage können die Erkennung einer schon gebuchten Gegenbewegung verhindern. Gegenbuchungen nicht zusätzlich manuell eintragen.
 
 ## Fahrzeuge
 

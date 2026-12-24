@@ -122,7 +122,7 @@ def load(db, s, k, b):
         except UnicodeDecodeError:
             text = buf.decode("cp1252")
         table = csv.reader(
-            io.StringIO(text), delimiter=";" if ";" in text.splitlines()[0] else ","
+            io.StringIO(text, newline=""), delimiter=";" if ";" in text.splitlines()[0] else ",", strict=True
         )
     header = [str(c or "").strip().lower() for c in next(table, [])]
     check(header, "Leere Datei.")
@@ -134,17 +134,17 @@ def load(db, s, k, b):
             db.execute("ROLLBACK TO order_preview")
             db.execute("RELEASE order_preview")
         return result
-    bank = set()
-    cats = {}
+    if k == "tx":
+        from bank_import import import_bank
+        if b.get("preview"):
+            db.execute("SAVEPOINT bank_preview")
+        result = import_bank(db, s, header, table, b, day, num)
+        if b.get("preview"):
+            db.execute("ROLLBACK TO bank_preview")
+            db.execute("RELEASE bank_preview")
+        return result
     cars = {}
     seen = set()
-    if k == "tx":
-        bank = {
-            x["bankId"]
-            for x in rows(db, s, k)
-            if x["account"] == b["target"] and x["bankId"]
-        }
-        cats = {(x["parent"], x["name"]): x["id"] for x in rows(db, s, "categories")}
     if k == "parts":
         for c in rows(db, s, "cars"):
             name = c["name"].casefold()
@@ -173,38 +173,6 @@ def load(db, s, k, b):
             return ""
 
         try:
-            if k == "tx":
-                ref = col("id")
-                if ref and ref in bank:
-                    skipped += 1
-                    continue
-                amt = (
-                    Decimal(str(num(col("betrag", "amount", "umsatz", "lastschrift"))))
-                    * 100
-                )
-                check(amt == int(amt), "Mehr als zwei Nachkommastellen.")
-                g = col("hauptkategorie", "category group", "kategorie")
-                c = col("unterkategorie", "category")
-                cat = (g if c else "", c or g)
-                if cat[1] and cat not in cats:
-                    cats[cat] = put(
-                        db, s, "categories", dict(parent=cat[0], name=cat[1])
-                    )["id"]
-                v = dict(
-                    date=day(
-                        line.get("datum")
-                        or line.get("date")
-                        or line.get("buchungsdatum")
-                    ),
-                    name=col("buchungstext", "payee", "empfänger"),
-                    amount=int(amt),
-                    category=cats.get(cat, ""),
-                    account=b["target"],
-                    note=col("verwendungszweck", "notes"),
-                    bankId=ref,
-                )
-                if ref:
-                    bank.add(ref)
             if k == "fuel":
                 flag = col("voll getankt", "vollgetankt").lower()
                 check(
