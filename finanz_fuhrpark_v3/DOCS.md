@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.1.1
+# Finanz und Fuhrpark 3.1.2
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.1. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.2. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -15,7 +15,7 @@ Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die 
 
 Unter Fuhrpark → Bestellungen → Import und Vorlagen gibt es CSV und Excel. Pro Position eine Zeile eintragen, auch bei einer Sammelbestellung. Lieferant, Bestellnummer und Datum müssen in jeder Zeile derselben Bestellung übereinstimmen. Menge und Einzelpreis sind Pflicht. Versand und Rabatt als positive Gesamtbeträge einmal pro Bestellung angeben. Identisch wiederholte Werte zählen nur einmal.
 
-- OEM-Nummer oder Artikelnummer angeben. Hauptnummer und alternative OEM-Nummern werden berücksichtigt. Bei Artikelnummern gilt die Kombination mit dem Hersteller, ersatzweise dem Lieferanten. Fehlt die OEM-Nummer, bleibt sie offen. Für neue Artikel eine Bezeichnung eintragen. Der Mindestbestand beginnt bei 0.
+- Für Lagerartikel die OEM-Nummer oder die Kombination aus Hersteller und Artikelnummer angeben. Die Prüfung berücksichtigt auch alternative OEM-Nummern. Fehlen die Angaben, nennt die Vorschau die betroffene Zeile. Der Lieferant dient nur zur Zuordnung der Bestellung. Für neue Artikel eine Bezeichnung eintragen. Der Mindestbestand beginnt bei 0.
 - Fahrzeugname genau wie im Fuhrpark eintragen oder für Lagerware leer lassen. Bisherige Fahrzeugzuordnungen bleiben bestehen. Für Mitbestellungen „Für wen“ ausfüllen und Fahrzeug leer lassen. Diese Positionen bleiben ausschließlich in der Bestellung.
 - Die Vorschau speichert noch nichts. Erst bestätigen, wenn die angezeigten Mengen plausibel sind. Lagerbestände erhöhen sich sofort um die importierten Mengen. Das gilt auch für historische Bestellungen. Vorhandene Bestellungen desselben Lieferanten mit gleicher Bestellnummer werden komplett übersprungen. Fehler führen zum Abbruch der gesamten Datei.
 - Neue Tankungen benötigen einen positiven Kilometerstand in ganzen Kilometern. Ein gleicher oder niedrigerer Stand kann bei historischen Tankungen nach Bestätigung gespeichert werden.

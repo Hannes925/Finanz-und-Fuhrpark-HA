@@ -111,8 +111,9 @@ function apply() {
         Zeile wiederholen. Versand und Rabatt zählen einmal pro Bestellung.
       </p>
       <p v-if="kind === 'orders'">
-        Fehlende Artikel werden über OEM- oder Artikelnummer mit Bezeichnung
-        angelegt. Fahrzeug leer lassen für Lagerteile. „Für wen“ ist nur für
+        Für Lagerartikel die OEM-Nummer oder Hersteller und Artikelnummer
+        angeben. Neue Artikel brauchen zusätzlich eine Bezeichnung.
+        Fahrzeug für Lagerware leer lassen. „Für wen“ ist nur für
         Mitbestellungen ohne Lagerzugang. Vorhandene Bestellungen werden
         übersprungen.
       </p>

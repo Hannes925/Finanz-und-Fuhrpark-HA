@@ -1,3 +1,8 @@
+# 3.1.2
+
+- Beim Bestellimport müssen Lagerartikel über eine OEM-Nummer oder Hersteller und Artikelnummer identifizierbar sein. Die Prüfung läuft in Vorschau und Import.
+- Hinweise in Excel-Vorlage und Importdialog. Bestehende Artikel und Mitbestellungen für Dritte bleiben unverändert.
+
 # 3.1.1
 
 - CSV- und Excel-Import von Sammelbestellungen mit Vorschau und automatischer Artikelanlage.

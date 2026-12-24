@@ -111,3 +111,27 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     print(
         "PASS 20 positions, CSV, XLSX, OEM, aliases, new articles, shipping, stock, vehicles, foreign, idempotent retry, rollback, undo, missing km"
     )
+
+    # Suppliers are not manufacturers. Reject ambiguous lines atomically.
+    invalid = tpl("csv") + (
+        "Autodoc;A2;01.02.2026;OE-XY;Filter;;123;1;7,50\n"
+        "Motointegrator;M2;01.02.2026;;Filter;;123;1;7,50\n"
+    ).encode()
+    snapshot = read()
+    for preview in (True, False):
+        error = load(invalid, preview=preview, status=400)["error"]
+        assert "Zeile 3" in error and "Hersteller" in error
+        assert read() == snapshot
+    for supplier, invoice, maker in [("Autodoc", "A2", "MANN"), ("Motointegrator", "M2", "Mann")]:
+        result = load(tpl("csv") + (
+            f"{supplier};{invoice};01.02.2026;;Filter;{maker};HU987;1;7,50\n"
+            f"{supplier};{invoice};01.02.2026;OEM-202;Öl;;123;2;8,20\n"
+            f"{supplier};{invoice};01.02.2026;;Freie Position;;123;1;5;;Gast\n"
+        ).encode())
+        assert result["created"] == (2 if invoice=="A2" else 0)
+        assert result["foreign"] == 1
+    snapshot = read()
+    assert len(snapshot["parts"]) == 5
+    assert [p["stock"] for p in snapshot["parts"][-2:]] == [2,4]
+    assert not snapshot["parts"][-1]["variants"]
+    print("PASS two suppliers, OEM-only, maker + number, foreign line, missing maker rejection and rollback")

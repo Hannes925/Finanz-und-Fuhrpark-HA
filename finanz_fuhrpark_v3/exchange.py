@@ -64,6 +64,15 @@ def template(kind, fmt):
             dim.width = max(16, len(col) + 4)
             if col in ("Bestellnummer", "OEM-Nummer", "Artikelnummer"):
                 dim.number_format = "@"
+        from openpyxl.comments import Comment
+
+        for cell in ("D1", "F1", "G1"):
+            wb.active[cell].comment = Comment(
+                "Lagerartikel brauchen eine OEM-Nummer oder Hersteller und "
+                "Artikelnummer. Der Lieferant ersetzt den Hersteller nicht. "
+                "Für eine Mitbestellung ohne Lagerzugang bitte „Für wen“ ausfüllen.",
+                "Finanz und Fuhrpark",
+            )
         wb.active.freeze_panes = "A2"
     x = io.BytesIO()
     wb.save(x)

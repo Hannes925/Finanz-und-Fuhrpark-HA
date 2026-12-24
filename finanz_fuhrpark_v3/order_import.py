@@ -70,10 +70,8 @@ def import_orders(db, s, header, table, day):
         index(p)
     for o in orders:
         for x in o["items"]:
-            if x["part"] and x["number"]:
-                numbers[code((x["maker"] or o["name"]) + " " + x["number"])].add(
-                    x["part"]
-                )
+            if x["part"] and code(x["maker"]) and code(x["number"]):
+                numbers[code(x["maker"] + " " + x["number"])].add(x["part"])
     check(
         len(set(filter(None, header))) == len(list(filter(None, header))),
         "Doppelte Spaltenüberschrift.",
@@ -153,12 +151,13 @@ def import_orders(db, s, header, table, day):
                 check(desc, "Bezeichnung für die Mitbestellung fehlt.")
                 free += 1
             else:
+                has_variant = bool(code(maker) and code(number))
                 check(
-                    code(oem) or code(number), "OEM- oder Artikelnummer erforderlich."
+                    code(oem) or has_variant,
+                    "Bitte OEM-Nummer oder Hersteller und Artikelnummer eintragen. "
+                    "Die Artikelnummer allein ist nicht eindeutig.",
                 )
-                variant = (
-                    ((maker or supplier) + " " + number).strip() if code(number) else ""
-                )
+                variant = f"{maker} {number}" if has_variant else ""
                 found = set(oems.get(code(oem), ()))
                 if variant:
                     found.update(numbers.get(code(variant), ()))
