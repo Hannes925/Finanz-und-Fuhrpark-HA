@@ -12,7 +12,7 @@ HEAD = {
     "orders": HEADER,
     "tx": "ID;Datum;Buchungstext;Betrag;Hauptkategorie;Unterkategorie;Verwendungszweck",
     "fuel": "Datum;Kilometerstand;Strecke;Liter;Literpreis EUR;Voll getankt;Wartung",
-    "parts": "Bezeichnung;Kategorie;Teilenummer;Zubehörnummer;Abmessungen;Einbauposition;PR-Nummern;Lagerbestand;Fahrzeuge;Einzelpreis;Stückliste;Satzstatus;Vergleichsnummern",
+    "parts": "Bezeichnung;Kategorie;Teilenummer;Zubehörnummer;Abmessungen;Einbauposition;PR-Nummern;Lagerbestand;Fahrzeuge;Einzelpreis;Stückliste;Satzstatus;Vergleichsnummern;Hersteller",
 }
 
 
@@ -147,7 +147,13 @@ def load(db, s, k, b):
         for c in rows(db, s, "cars"):
             name = c["name"].casefold()
             cars[name] = c["id"] if name not in cars else None
-        seen = {p["oem"].casefold() for p in rows(db, s, k)}
+        existing = rows(db, s, k)
+        seen = {p["oem"].casefold() for p in existing if p["oem"]}
+        variants = {
+            (a["maker"].casefold(), a["number"].casefold())
+            for p in existing for a in p.get("alternatives", [])
+            if a["maker"] and a["number"]
+        }
     if k == "fuel":
         seen = {(v["car"], v["date"], v["km"], v["litres"]) for v in rows(db, s, k)}
     skipped = 0
@@ -220,10 +226,14 @@ def load(db, s, k, b):
                 seen.add(event)
             if k == "parts":
                 oem = col("teilenummer", "oem")
-                if oem.casefold() in seen:
+                pair = (col("hersteller").casefold(), col("zubehörnummer").casefold())
+                if oem.casefold() in seen or (not oem and pair in variants):
                     skipped += 1
                     continue
-                seen.add(oem.casefold())
+                if oem:
+                    seen.add(oem.casefold())
+                if all(pair):
+                    variants.add(pair)
                 names = [
                     n.strip().casefold()
                     for n in re.split("[,;|]", col("fahrzeuge"))
@@ -236,7 +246,7 @@ def load(db, s, k, b):
                 v = dict(
                     name=col("bezeichnung"),
                     oem=oem,
-                    variants=col("zubehörnummer"),
+                    alternatives=[dict(maker=col("hersteller"), number=col("zubehörnummer"))],
                     aliases=col("vergleichsnummern"),
                     cars=[cars[n] for n in names],
                     stock=num(col("lagerbestand")),

@@ -135,3 +135,12 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     assert [p["stock"] for p in snapshot["parts"][-2:]] == [2,4]
     assert not snapshot["parts"][-1]["variants"]
     print("PASS two suppliers, OEM-only, maker + number, foreign line, missing maker rejection and rollback")
+
+    data = "Bezeichnung;Teilenummer;Hersteller;Zubehörnummer\nFilter Test;QX;Werk Test;001/A\n"
+    send("import", kind="parts", file=base64.b64encode(data.encode()).decode())
+    target = next(x for x in read()["parts"] if x["oem"] == "QX")
+    assert target["alternatives"] == [{"maker":"Werk Test","number":"001/A"}]
+    result = load(tpl("csv") + b"Demo;M3;01.02.2026;;Filter;Werk Test;001/A;1;7,50\n")
+    assert result["created"] == 0
+    assert read()["orders"][-1]["items"][0]["part"] == target["id"]
+    print("PASS cross-import manufacturer and number")

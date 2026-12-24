@@ -23,7 +23,7 @@ import {
   cost,
   title,
   name,
-  lines,
+  variantText,
   amount,
   paired,
   sum,
@@ -43,6 +43,12 @@ const scope = computed(() =>
   props.accountId ? find('accounts', props.accountId) : undefined,
 );
 const importing = ref(false);
+import { onBack } from './back';
+onBack(() => {
+  if (!importing.value) return false;
+  importing.value = false;
+  return true;
+});
 watch(scope, (x) => {
   if (props.accountId && !x) emit('back');
 });
@@ -115,7 +121,20 @@ const list = computed(() =>
         x.oem,
         x.aliases,
         x.info,
-        x.variants,
+        variantText(x),
+        k === 'orders'
+          ? x.items
+              .map((a: Row) =>
+                [
+                  a.name,
+                  a.maker,
+                  a.number,
+                  a.friend,
+                  a.part ? name('parts', a.part) : '',
+                ].join(' '),
+              )
+              .join(' ')
+          : '',
         x.type,
       ]
         .join(' ')
@@ -165,10 +184,7 @@ function info(x: Row) {
         ' · ',
       );
     case 'parts':
-      return [
-        x.variants,
-        x.cars.map((id: string) => name('cars', id)).join(', '),
-      ]
+      return [x.cars.map((id: string) => name('cars', id)).join(', ')]
         .filter(Boolean)
         .join(' · ');
     case 'plates':
@@ -335,17 +351,6 @@ function bulk() {
         }}</b
         ><ChevronRight />
       </button>
-      <details v-if="k === 'parts'">
-        <summary>Alternativen &amp; Einkäufe</summary>
-        <p>{{ x.aliases }} {{ x.info }}</p>
-        <p v-for="p in records.parts.filter((p) => p.screws.includes(x.id))">
-          Im Set {{ title('parts', p) }}
-        </p>
-        <p v-for="i in lines(x.id)">
-          {{ date(i.date) }} · {{ i.dealer }} · {{ i.maker }} {{ i.number }} ·
-          {{ fmt(i.qty) }} × {{ euro(i.price) }}
-        </p>
-      </details>
     </section>
     <p v-if="!list.length">Keine passenden Einträge.</p>
   </div>

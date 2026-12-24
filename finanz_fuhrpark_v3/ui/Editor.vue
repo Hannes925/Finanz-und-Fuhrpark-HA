@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Maker from './Maker.vue';
+import { onBack } from './back';
 import { computed, ref } from 'vue';
 import {
   type Row,
@@ -20,6 +22,9 @@ import {
   name,
   km,
   cost,
+  variantText,
+  lines,
+  date,
 } from './model';
 import { X, Plus, Trash2 } from '@lucide/vue';
 const props = defineProps<{ kind: string; item?: Row; accountId?: string }>();
@@ -67,7 +72,7 @@ const fields: Record<string, string[]> = {
     'oem|OEM-Hauptnummer',
     'name|Bezeichnung',
     'aliases|Weitere OEM-Nummern',
-    'variants|Hersteller und Zubehörnummern',
+
     'info|Weitere Angaben',
     'stock|Lagerbestand|num',
     'minimum|Mindestbestand|num',
@@ -142,12 +147,65 @@ const lastKm = computed(() => {
 });
 for (const [n, , t] of form) if (t === 'money') d[n] = price(d[n] || 0);
 if (k === 'parts') {
+  d.alternatives ??= [];
+  if (!d.alternatives.length) d.alternatives.push({ maker: '', number: '' });
   d.cars ??= [];
   d.screws ??= [];
 }
 if (['orders', 'service'].includes(k)) {
   d.items ??= [];
   for (const x of d.items) x.price = price(x.price);
+}
+const original = JSON.stringify(d);
+function cancel() {
+  if (
+    !busy.value &&
+    (JSON.stringify(d) === original ||
+      confirm('Ungespeicherte Änderungen verwerfen?'))
+  )
+    emit('close');
+}
+onBack(() => {
+  cancel();
+  return true;
+});
+const purchases = computed(() => (d.id && k === 'parts' ? lines(d.id) : []));
+const makers = computed(() => {
+  const names = new Map<string, string>();
+  for (const x of [
+    ...records.parts.flatMap((p) => p.alternatives || []),
+    ...records.orders.flatMap((o) => o.items),
+    ...(d.alternatives || d.items || []),
+  ]) {
+    const m = x.maker?.trim();
+    if (m && !names.has(m.toLowerCase())) names.set(m.toLowerCase(), m);
+  }
+  return [...names.values()].sort((a, b) => a.localeCompare(b, 'de'));
+});
+function choosePart(x: Row) {
+  const part = find('parts', x.part);
+  x.price = price(part?.price || 0);
+  x.friend = '';
+  x.car = '';
+  x.name = '';
+  const a = part?.alternatives?.length === 1 ? part.alternatives[0] : null;
+  x.maker = a?.maker || '';
+  x.number = a?.number || '';
+}
+function chooseVariant(x: Row, e: Event) {
+  const s = e.target as HTMLSelectElement;
+  const a = find('parts', x.part)?.alternatives?.[s.selectedIndex - 1];
+  if (a) {
+    x.maker = a.maker;
+    x.number = a.number;
+  }
+  s.selectedIndex = 0;
+}
+const keys = new WeakMap<object, number>();
+let idx = 0;
+function keyFor(x: Row) {
+  if (!keys.has(x)) keys.set(x, ++idx);
+  return keys.get(x);
 }
 const end = ref(today()),
   known = ref(''),
@@ -166,7 +224,7 @@ const stock = computed(() =>
   records.parts.filter(
     (p) =>
       (!assigned.value || p.cars.includes(d.car)) &&
-      [p.oem, p.name, p.variants, p.aliases]
+      [p.oem, p.name, variantText(p), p.aliases]
         .join(' ')
         .toLowerCase()
         .includes(filter.value.toLowerCase()),
@@ -254,7 +312,7 @@ function calc() {
               : singular[k]
           }}
         </h2>
-        <button type="button" aria-label="Schließen" @click="emit('close')">
+        <button type="button" aria-label="Schließen" @click="cancel">
           <X />
         </button>
       </div>
@@ -342,8 +400,45 @@ function calc() {
           ><button type="button" @click="calc">Berechnen</button
           ><b> Vorschlag {{ d.opening }} €</b>
         </details>
-        <template v-if="k === 'parts'"
-          ><h3>Fahrzeugzuordnung</h3>
+        <template v-if="k === 'parts'">
+          <div class="line">
+            <h3>Alternativen</h3>
+            <button
+              type="button"
+              @click="d.alternatives.push({ maker: '', number: '' })"
+            >
+              <Plus />Alternative
+            </button>
+          </div>
+          <label v-if="item?.variants"
+            >Bisherige Angaben<input v-model="d.variants"
+          /></label>
+          <div class="sub" v-for="(a, i) in d.alternatives" :key="keyFor(a)">
+            <div class="grid">
+              <Maker :names="makers" v-model="a.maker" /><label
+                >Zubehörnummer<input v-model="a.number"
+              /></label>
+            </div>
+            <button type="button" @click="d.alternatives.splice(i, 1)">
+              Alternative entfernen
+            </button>
+          </div>
+          <template v-if="item"
+            ><h3>Einkäufe ({{ purchases.length }})</h3>
+            <div class="sub" v-for="a in purchases">
+              <strong>{{ a.dealer }} · {{ date(a.date) }}</strong>
+              <p>
+                {{ a.maker }} {{ a.number }} · {{ fmt(a.qty) }} ×
+                {{ euro(a.price) }}
+              </p>
+            </div>
+            <p
+              v-for="p in records.parts.filter((p) => p.screws.includes(d.id))"
+            >
+              Im Set {{ title('parts', p) }}
+            </p></template
+          >
+          <h3>Fahrzeugzuordnung</h3>
           <label class="check" v-for="c in records.cars"
             ><input type="checkbox" v-model="d.cars" :value="c.id" />{{
               c.name
@@ -392,7 +487,7 @@ function calc() {
               </div>
             </details></template
           >
-          <div class="sub" v-for="(x, i) in d.items" :key="i">
+          <div class="sub" v-for="(x, i) in d.items" :key="keyFor(x)">
             <div class="line">
               <b
                 >{{ Number(i) + 1 }} ·
@@ -407,13 +502,7 @@ function calc() {
             </div>
             <template v-if="k === 'orders'"
               ><label
-                >Artikel<select
-                  v-model="x.part"
-                  @change="
-                    x.price = price(find('parts', x.part)?.price || 0);
-                    x.friend = '';
-                  "
-                >
+                >Artikel<select v-model="x.part" @change="choosePart(x)">
                   <option value="">Nur in der Bestellung</option>
                   <option v-for="p in records.parts" :value="p.id">
                     {{ title('parts', p) }}
@@ -438,9 +527,19 @@ function calc() {
                   >Für wen?<input v-model="x.friend" @input="x.car = ''"
                 /></label>
               </div>
+              <label v-if="find('parts', x.part)?.alternatives?.length"
+                >Alternative übernehmen<select
+                  @change="chooseVariant(x, $event)"
+                >
+                  <option>Auswählen</option>
+                  <option v-for="a in find('parts', x.part)?.alternatives">
+                    {{ a.maker }} {{ a.number }}
+                  </option>
+                </select></label
+              >
               <div class="grid">
-                <label>Hersteller<input v-model="x.maker" /></label
-                ><label>Teilenummer<input v-model="x.number" /></label></div
+                <Maker :names="makers" v-model="x.maker" />
+                <label>Zubehörnummer<input v-model="x.number" /></label></div
             ></template>
             <div class="grid">
               <label
@@ -471,7 +570,7 @@ function calc() {
           "
         >
           Löschen</button
-        ><button type="button" @click="emit('close')">Abbrechen</button
+        ><button type="button" @click="cancel">Abbrechen</button
         ><button v-if="!paired(d)" class="primary" :disabled="busy">
           Speichern
         </button>

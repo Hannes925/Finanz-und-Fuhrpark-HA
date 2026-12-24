@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.1.4
+# Finanz und Fuhrpark 3.1.5
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.4. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.5. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -9,7 +9,19 @@ Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die 
 1. Im App-Store das Repository https://github.com/Hannes925/Finanz-und-Fuhrpark-HA aktualisieren. **Finanz und Fuhrpark V3.1** installieren oder den V3-Eintrag aktualisieren. Beim lokalen Installationspaket den entpackten App-Ordner in die Freigabe local_apps legen und im Store nach Aktualisierungen suchen. Lokale Installationen beziehen keine Updates aus dem GitHub-Repository.
 2. App starten. Die Einrichtung bietet erfundene Testdaten, ein leeres Girokonto oder die Wiederherstellung einer verschlüsselten 3.1-Sicherung. Standard ist ein leeres Girokonto. Die Testdaten werden nur auf Wunsch eingerichtet. Für den Umstieg von Demo auf echte Daten eine separate leere Installation verwenden oder die ausschließlich für Tests verwendete Installation nach Sicherung neu einrichten.
 3. App-Passwort und vierstellige Finanz-PIN festlegen. Beide sicher verwahren. Ohne PIN ist der Zugriff auf die Finanzen nur über eine vorhandene 3.1-Sicherung mit eigenem Sicherungspasswort in einer frischen Installation möglich.
-4. Zum Sichern unter Finanzen → Sicherung ein separates Passwort wählen und die heruntergeladene JSON-Datei geschützt verwahren. Die Datei enthält beide Bereiche.
+4. Zum Sichern unter Finanzen → Einstellungen → Sicherung und Sicherheit ein separates Passwort wählen und die heruntergeladene JSON-Datei geschützt verwahren. Die Datei enthält beide Bereiche.
+
+## Navigation und Einstellungen
+
+Der Zurück-Pfeil in der Kopfzeile und die Browser-Zurück-Funktion schließen zunächst das offene Formular. Geänderte Einträge lassen sich nach Rückfrage verwerfen. Aus dem Konto geht es zur Kontenliste und von dort zur Finanzübersicht. Beim Wechsel in die Werkstatt sperrt sich der Finanzbereich. Auf der obersten Ebene fragt die App vor dem Verlassen nach. Wenn das Mobilgerät die Zurück-Taste direkt an die Host-App leitet, den Pfeil in der Kopfzeile verwenden.
+
+Unter **Finanzen → Einstellungen** stehen Kategorien, Unterkategorien, Sicherungen und Sicherheitsoptionen. Vor der Wiederherstellung eine Sicherung des aktuellen Standes herunterladen. Die Wiederherstellung einer 3.1-Datei ersetzt nach Bestätigung beide Datenbereiche und meldet alle Geräte ab. Das aktuelle App-Passwort und die PIN bleiben gültig.
+
+## Ersatzteile und Bestellungen
+
+Ein Ersatzteil antippen, um Alternativen und bisherige Einkäufe zu sehen. Für jede Alternative einen Hersteller wählen oder über „+ Neuer Hersteller“ anlegen und die Zubehörnummer als Freitext eingeben. Die Auswahl entsteht aus den gespeicherten Alternativen und Bestellpositionen. Alte Sammeltexte bleiben als „Bisherige Angaben“ erhalten.
+
+Eine Bestellung antippen, um die Positionen zu öffnen. Bei einem Lagerartikel lässt sich eine gespeicherte Alternative übernehmen. Die Angaben pro Bestellung bleiben unabhängig von späteren Änderungen am Artikel. Die Ersatzteilvorlage enthält die zusätzliche Spalte Hersteller.
 
 ## Fahrzeuge
 

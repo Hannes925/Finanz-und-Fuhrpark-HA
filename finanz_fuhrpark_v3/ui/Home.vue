@@ -32,6 +32,22 @@ import {
 } from './model';
 import Editor from './Editor.vue';
 const emit = defineEmits<{ openAccount: [id: string] }>();
+import { onBack } from './back';
+onBack(() => {
+  if (unlocked.value || section.value !== 'home') return false;
+  const details = document.querySelector<HTMLDetailsElement>(
+    '.vehicle-data[open]',
+  );
+  if (details) {
+    details.open = false;
+    return true;
+  }
+  if (selected.value) {
+    selected.value = '';
+    return true;
+  }
+  return false;
+});
 const editingCar = ref<Row>();
 const edit = ref(''),
   year = ref(''),

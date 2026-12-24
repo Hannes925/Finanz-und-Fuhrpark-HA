@@ -26,7 +26,7 @@ async def lifespan(app):
                     v.lock.release()
 
     task = asyncio.create_task(cleanup())
-    print("Finanz und Fuhrpark V3.1.4 bereit", flush=True)
+    print("Finanz und Fuhrpark V3.1.5 bereit", flush=True)
     try:
         yield
     finally:
@@ -123,6 +123,15 @@ def api(action: str, body: dict, authorization: str = Header(default="")):
                 return {}
             if action == "lock":
                 s.pop("finance", None)
+                return {}
+            if action == "restore":
+                l.key(s, "accounts")
+                with v.database(True) as db:
+                    v.login(db, body["password"])
+                    db.execute("DELETE FROM edges")
+                    db.execute("DELETE FROM records")
+                    x.restore(db, s, body["backup"], body["backupPassword"])
+                v.sessions.clear()
                 return {}
             with v.database(
                 action

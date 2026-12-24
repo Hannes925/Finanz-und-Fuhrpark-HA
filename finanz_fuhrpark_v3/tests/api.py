@@ -31,6 +31,7 @@ def checklocked():
     for k in ledger.FIN:
         api("list", 403, kinds=[k])
         api("save", 403, kind=k, value={})
+    api("restore", 403)
     api("backup", 403, password="abcdefgh")
     api("import", 403, kind="tx")
     api("transfer", 403, value=dict(account="a", to="b", amount=1, date="2024-02-01"))
@@ -148,6 +149,13 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     checklocked()
     unlock()
     assert before["tx"] == get("tx")
+    api("restore",403,password="alpha-test",backup=backup,backupPassword="bad-test")
+    assert before["tx"] == get("tx")
+    save("plates",name="TEMP")
+    api("restore",password="alpha-test",backup=backup,backupPassword="backup-test")
+    api("list",401,kinds=["cars"])
+    auth(api("login",password="alpha-test"))
+    assert not any(x["name"]=="TEMP" for x in get("plates"))
     vault.DB = Path(tmp.name) / "restored.sqlite"
     vault.init()
     auth(

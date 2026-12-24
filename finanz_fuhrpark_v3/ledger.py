@@ -12,7 +12,7 @@ SCHEMA = {
     "plates": "name",
     "fuel": "car:@cars date:d km:n litres:n trip:n rate:n full:b note",
     "service": "car:@cars date:d km:n name type cost:c note next:d nextKm:n items:lines",
-    "parts": "name oem info price:c aliases variants cars:*cars screws:*parts stock:n minimum:n unit",
+    "parts": "name oem info price:c aliases variants alternatives:choices cars:*cars screws:*parts stock:n minimum:n unit",
     "orders": "name date:d invoice shipping:c discount:c items:lines",
     "accounts": "name start:d opening:c",
     "categories": "name parent",
@@ -93,7 +93,18 @@ def normalize(db, k, value, id):
         result = {}
         for n, t in types.items():
             v = obj.get(n)
-            if t == "lines":
+            if t == "choices":
+                if v is None:
+                    v = []
+                check(isinstance(v, list) and len(v) <= 500)
+                choices = []
+                for item in v:
+                    check(isinstance(item, dict) and set(item) <= {"maker", "number"})
+                    pair = fields(item, {"maker": "s", "number": "s"})
+                    if any(pair.values()) and pair not in choices:
+                        choices.append(pair)
+                v = choices
+            elif t == "lines":
                 check(isinstance(v, list) and len(v) <= 500)
                 v = [fields(x, LINE) for x in v]
                 for x in v:
@@ -141,7 +152,7 @@ def normalize(db, k, value, id):
     )
     if k == "parts":
         check(
-            v["oem"] or v["variants"],
+            v["oem"] or v["variants"] or any(a["maker"] and a["number"] for a in v["alternatives"]),
             "OEM-Nummer oder Hersteller mit Artikelnummer angeben.",
         )
     if k == "cars":

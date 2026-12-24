@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { localBack } from './back';
 import { ref, onMounted, watch } from 'vue';
 import {
   CarFront,
@@ -6,6 +7,7 @@ import {
   Lock,
   ShieldCheck,
   ArrowRight,
+  ArrowLeft,
   Database,
   ChevronDown,
 } from '@lucide/vue';
@@ -50,7 +52,7 @@ const fleetTabs = [
   'plates',
   'stats',
 ];
-const financeTabs = ['home', 'accounts', 'categories', 'matches', 'settings'];
+const financeTabs = ['home', 'accounts', 'matches', 'settings'];
 let active = Date.now();
 function scrub() {
   pw.value = again.value = pin.value = confirmPin.value = backupPW.value = '';
@@ -142,6 +144,93 @@ function garage() {
   });
 }
 const accountId = ref('');
+const exitPrompt = ref(false);
+type View = { section: string; account?: string };
+const trail: View[] = [];
+let returning = false,
+  leaving = false;
+function guard() {
+  if (logged.value && !leaving && !history.state?.ffGuard)
+    history.pushState({ ffGuard: true }, '');
+}
+watch(logged, (v) => {
+  exitPrompt.value = false;
+  trail.length = 0;
+  if (v) guard();
+});
+watch(unlocked, () => {
+  trail.length = 0;
+  exitPrompt.value = false;
+});
+watch(
+  section,
+  (current, prev) => {
+    if (returning || current === 'home' || !logged.value) {
+      if (current === 'home') trail.length = 0;
+      return;
+    }
+    if (current === 'accounts' && prev === 'tx') {
+      if (trail.at(-1)?.section === 'accounts') trail.pop();
+      return;
+    }
+    if (current === 'tx' && prev !== 'accounts')
+      trail.push({ section: 'home' }, { section: 'accounts' });
+    else if (trail.at(-1)?.section === current) trail.pop();
+    else
+      trail.push({
+        section: prev,
+        account: prev === 'tx' ? accountId.value : undefined,
+      });
+    if (trail.length > 50) trail.shift();
+  },
+  { flush: 'sync' },
+);
+function back() {
+  if (!logged.value || busy.value) return;
+  if (exitPrompt.value) {
+    exitPrompt.value = false;
+    return;
+  }
+  if (ask.value) {
+    ask.value = false;
+    pin.value = '';
+    error.value = '';
+    return;
+  }
+  if (localBack()) return;
+  if (section.value !== 'home') {
+    returning = true;
+    const view = trail.pop();
+    accountId.value = view?.account || '';
+    go(view?.section || 'home');
+    returning = false;
+  } else if (unlocked.value) garage();
+  else exitPrompt.value = true;
+}
+function exitApp() {
+  const steps = history.state?.ffGuard ? 2 : 1;
+  leaving = true;
+  lock();
+  history.go(-steps);
+  setTimeout(() => {
+    leaving = false;
+    guard();
+  }, 700);
+}
+onMounted(() => {
+  window.addEventListener('popstate', () => {
+    if (!logged.value || leaving || history.state?.ffGuard) return;
+    guard();
+    back();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && logged.value) {
+      e.preventDefault();
+      back();
+    }
+  });
+});
+
 function openAccount(id = '') {
   if (busy.value || !unlocked.value) return;
   accountId.value = id;
@@ -283,6 +372,9 @@ function go(k: string) {
     </aside>
     <section class="content">
       <header>
+        <button type="button" aria-label="Zurück" @click="back">
+          <ArrowLeft />
+        </button>
         <small
           ><Database /> {{ unlocked ? 'FINANZEN' : 'WERKSTATT' }} · 3.1</small
         ><button v-if="unlocked" @click="garage">
@@ -314,6 +406,22 @@ function go(k: string) {
         @back="go('accounts')"
       />
     </section>
+  </div>
+  <div
+    class="overlay"
+    v-if="exitPrompt"
+    role="dialog"
+    aria-modal="true"
+    aria-label="App verlassen"
+  >
+    <div class="sheet">
+      <h2>Finanz und Fuhrpark verlassen?</h2>
+      <p>Die App wird gesperrt.</p>
+      <div class="line">
+        <button @click="exitPrompt = false">Abbrechen</button
+        ><button class="primary" @click="exitApp">Verlassen</button>
+      </div>
+    </div>
   </div>
   <div class="overlay" v-if="ask">
     <form class="sheet" @submit.prevent="open">

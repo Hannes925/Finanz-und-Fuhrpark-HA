@@ -1,3 +1,9 @@
+# 3.1.5
+
+- Zurück-Pfeil und Browsernavigation mit Verlassen-Abfrage und Warnung bei geänderten Einträgen.
+- Vier Finanzreiter mit Kategorien, Sicherung und Wiederherstellung unter Einstellungen.
+- Hersteller-Auswahl und eigene Zubehörnummern für Ersatzteile und Bestellpositionen. Alternativen und Einkäufe stehen im geöffneten Ersatzteil.
+
 # 3.1.4
 
 - Fahrzeuge direkt in der Fuhrparkübersicht auswählen, anlegen und bearbeiten.

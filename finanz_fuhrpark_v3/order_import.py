@@ -62,6 +62,9 @@ def import_orders(db, s, header, table, day):
         for ref in [p["oem"], *re.split(r"[,;|/\n]", p["aliases"])]:
             if code(ref):
                 oems[code(ref)].add(p["id"])
+        for a in p.get("alternatives", []):
+            if code(a["maker"]) and code(a["number"]):
+                numbers[code(a["maker"] + " " + a["number"])].add(p["id"])
         for variant in re.split(r"[,;|/\n]", p["variants"]):
             if code(variant):
                 numbers[code(variant)].add(p["id"])
@@ -183,9 +186,7 @@ def import_orders(db, s, header, table, day):
                     if car and car not in p["cars"]:
                         p["cars"] = [*p["cars"], car]
                     if variant and p["id"] not in numbers[code(variant)]:
-                        p["variants"] = " / ".join(
-                            filter(None, [p["variants"], variant])
-                        )
+                        p["alternatives"] = [*p.get("alternatives", []), dict(maker=maker, number=number)]
                     if old != p:
                         p = put(db, s, "parts", p)
                 else:
@@ -197,7 +198,7 @@ def import_orders(db, s, header, table, day):
                         dict(
                             name=desc,
                             oem=oem,
-                            variants=variant,
+                            alternatives=[dict(maker=maker, number=number)] if maker or number else [],
                             cars=[car] if car else [],
                             price=price,
                             unit=unit or "Stk.",

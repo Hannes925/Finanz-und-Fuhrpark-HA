@@ -38,7 +38,10 @@ def seed(db, s):
             name=name,
             oem="DEMO-" + str(i),
             aliases="ALT-" + str(i),
-            variants="Nordteile N" + str(i) + " / Filterwerk F" + str(i),
+            alternatives=[
+                dict(maker="Nordteile", number=f"N{i}"),
+                dict(maker="Filterwerk", number=f"F{i}"),
+            ],
             cars=[cars[i % 3]],
             stock=3,
             minimum=5 if i == 0 else 0,

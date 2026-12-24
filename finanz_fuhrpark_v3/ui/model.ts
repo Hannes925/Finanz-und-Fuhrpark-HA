@@ -20,7 +20,7 @@ export const label: Record<string, string> = {
   categories: 'Kategorien',
   transfer: 'Umbuchung',
   matches: 'Abgleich',
-  settings: 'Sicherung',
+  settings: 'Einstellungen',
 };
 export const singular: Record<string, string> = {
   cars: 'Fahrzeug',
@@ -57,7 +57,7 @@ export const title = (k: string, x?: Row) =>
   !x
     ? 'Nicht zugeordnet'
     : k === 'parts'
-      ? [x.oem || x.variants || 'Ohne OEM', x.name].join(' · ')
+      ? [x.oem || variantText(x) || 'Ohne OEM', x.name].join(' · ')
       : k === 'categories'
         ? [x.parent, x.name].filter(Boolean).join(' / ')
         : x.name || label[k];
@@ -226,3 +226,14 @@ export const fileData = (file: File) =>
     reader.onerror = () => reject(Error('Lesefehler'));
     reader.readAsDataURL(file);
   });
+
+export function variantText(p: Row) {
+  return [
+    p.variants,
+    ...(p.alternatives || []).map((a: Row) =>
+      [a.maker, a.number].join(' ').trim(),
+    ),
+  ]
+    .filter(Boolean)
+    .join(' / ');
+}
