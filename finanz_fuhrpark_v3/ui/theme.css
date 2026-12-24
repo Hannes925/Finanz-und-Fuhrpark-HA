@@ -515,3 +515,55 @@ progress {
     gap: 4px;
   }
 }
+
+.vehicle-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px;
+}
+.vehicle-picker button {
+  text-align: left;
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+}
+.vehicle .hero {
+  overflow-wrap: anywhere;
+}
+.vehicle .hero button {
+  flex-shrink: 0;
+}
+.vehicle .hero button:hover {
+  background: #ffffff22;
+}
+.vehicle-data {
+  border-top: 1px solid #ffffff44;
+  padding-top: 10px;
+}
+.vehicle-data summary {
+  color: #d2f6ec;
+  cursor: pointer;
+}
+.vehicle-data dt {
+  color: #bef3e0;
+  font-size: 0.8rem;
+}
+.vehicle-data dd {
+  margin: 0;
+  white-space: pre-wrap;
+  font-weight: 600;
+}
+.vehicle-data dl {
+  margin-bottom: 0;
+}
+.sheet textarea {
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 11px;
+  resize: vertical;
+}
+.vehicle .grid > button:only-child {
+  grid-column: 1/-1;
+}

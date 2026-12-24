@@ -130,6 +130,14 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     target = get("orders")[0]
     api("match", pairs=[dict(tx=rec["id"], target=target["id"])])
     api("bulk", changes=[updated], category=get("categories")[0]["id"])
+    codes = dict(vin="TEST0000000000001", engineCode="AB1", gearboxCode="XY2",
+                 paintCode="0012", prCodes="1BA, 1ZE\n8T2")
+    old = {k:v for k,v in get("cars")[0].items() if k not in codes}
+    save("cars", **old)
+    updated = next(x for x in get("cars") if x["id"] == old["id"])
+    assert all(updated[k] == "" for k in codes)
+    save("cars", **(updated | codes))
+    assert any(all(c[k] == v for k,v in codes.items()) for c in get("cars"))
     backup = api("backup", password="backup-test")
     before = {k: get(k) for k in ledger.FIELDS}
     api("lock")

@@ -1,3 +1,9 @@
+# 3.1.4
+
+- Fahrzeuge direkt in der Fuhrparkübersicht auswählen, anlegen und bearbeiten.
+- Technische Daten mit Fahrgestellnummer, PR-Nummern, Motorcode, Getriebecode und Lacknummer auf jeder Fahrzeugkarte aufklappen.
+- Bestehende Fahrzeuge aus 3.1 benötigen keine neuen Pflichtangaben.
+
 # 3.1.3
 
 - Ein Tipp auf ein Konto öffnet seine Buchungen. Der eigene Reiter Buchungen entfällt.

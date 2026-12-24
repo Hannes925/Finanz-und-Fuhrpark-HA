@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.1.3
+# Finanz und Fuhrpark 3.1.4
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.3. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.4. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -10,6 +10,10 @@ Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die 
 2. App starten. Die Einrichtung bietet erfundene Testdaten, ein leeres Girokonto oder die Wiederherstellung einer verschlüsselten 3.1-Sicherung. Standard ist ein leeres Girokonto. Die Testdaten werden nur auf Wunsch eingerichtet. Für den Umstieg von Demo auf echte Daten eine separate leere Installation verwenden oder die ausschließlich für Tests verwendete Installation nach Sicherung neu einrichten.
 3. App-Passwort und vierstellige Finanz-PIN festlegen. Beide sicher verwahren. Ohne PIN ist der Zugriff auf die Finanzen nur über eine vorhandene 3.1-Sicherung mit eigenem Sicherungspasswort in einer frischen Installation möglich.
 4. Zum Sichern unter Finanzen → Sicherung ein separates Passwort wählen und die heruntergeladene JSON-Datei geschützt verwahren. Die Datei enthält beide Bereiche.
+
+## Fahrzeuge
+
+Unter **Fuhrpark → Übersicht** ein Fahrzeug anlegen oder die gewünschte Karte auswählen und auf **Bearbeiten** tippen. Unter **Technische Daten** stehen Fahrgestellnummer, Motorcode, Getriebecode, Lacknummer und PR-Nummern. Die PR-Liste kann mehrere Zeilen enthalten. Alle fünf Angaben sind optional. Über **Alle Fahrzeuge** lassen sich die Karten gemeinsam anzeigen.
 
 ## Bestellimport und Tankungen
 

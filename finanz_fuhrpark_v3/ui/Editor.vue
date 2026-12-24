@@ -31,6 +31,11 @@ const fields: Record<string, string[]> = {
     'year|Baujahr|num',
     'km|Ausgangsstand km|num',
     'picker|Pickerl|month',
+    'vin|Fahrgestellnummer (FIN)',
+    'engineCode|Motorcode',
+    'gearboxCode|Getriebecode',
+    'paintCode|Lacknummer',
+    'prCodes|PR-Nummern',
     'bought|Anschaffungsdatum|date',
     'price|Kaufpreis|money',
     'fuel|Tanken berücksichtigen|check',
@@ -240,7 +245,15 @@ function calc() {
   <div class="overlay">
     <form class="sheet" @submit.prevent="submit">
       <div class="line">
-        <h2>{{ singular[k] }}</h2>
+        <h2>
+          {{
+            k === 'cars'
+              ? item
+                ? 'Fahrzeug bearbeiten'
+                : 'Fahrzeug anlegen'
+              : singular[k]
+          }}
+        </h2>
         <button type="button" aria-label="Schließen" @click="emit('close')">
           <X />
         </button>
@@ -253,53 +266,73 @@ function calc() {
       >
       <template v-else>
         <div class="grid">
-          <label
-            v-for="[n, l, t] in form"
-            :key="n"
-            :class="{
-              check: t === 'check',
-              wide: ['name', 'note', 'variants', 'info'].includes(n),
-            }"
-          >
-            <span>{{ l }}{{ t === 'money' ? ' (€)' : '' }}</span>
-            <input v-if="t === 'check'" type="checkbox" v-model="d[n]" />
-            <select
-              v-else-if="records[t]"
-              :disabled="!!accountId && n === 'account' && !item"
-              v-model="d[n]"
+          <template v-for="[n, l, t] in form" :key="n">
+            <h3 v-if="k === 'cars' && n === 'vin'" class="wide">
+              Technische Daten
+            </h3>
+            <h3 v-if="k === 'cars' && n === 'bought'" class="wide">
+              Anschaffung und Kosten
+            </h3>
+            <label
+              :class="{
+                check: t === 'check',
+                wide: [
+                  'name',
+                  'vin',
+                  'prCodes',
+                  'note',
+                  'variants',
+                  'info',
+                ].includes(n),
+              }"
             >
-              <option value="">Auswählen</option>
-              <option v-for="x in records[t]" :value="x.id">
-                {{ title(t, x) }}
-              </option>
-            </select>
-            <select v-else-if="t === 'type'" v-model="d[n]">
-              <option
-                v-for="s in ['Wartung', 'Service', 'Reparatur', 'Pickerl']"
+              <span>{{ l }}{{ t === 'money' ? ' (€)' : '' }}</span>
+              <input v-if="t === 'check'" type="checkbox" v-model="d[n]" />
+              <select
+                v-else-if="records[t]"
+                :disabled="!!accountId && n === 'account' && !item"
+                v-model="d[n]"
               >
-                {{ s }}
-              </option>
-            </select>
-            <input
-              v-else-if="t === 'num'"
-              type="number"
-              :step="newFill && n === 'km' ? 1 : 'any'"
-              :min="newFill && n === 'km' ? 1 : 0"
-              :required="newFill && n === 'km'"
-              :placeholder="
-                newFill && n === 'km' && lastKm
-                  ? 'Bisher ' + fmt(lastKm) + ' km'
-                  : undefined
-              "
-              v-model.number="d[n]"
-            />
-            <input
-              v-else
-              :type="['date', 'month'].includes(t) ? t : 'text'"
-              v-model="d[n]"
-              :required="['name', 'date', 'start', 'amount'].includes(n)"
-            />
-          </label>
+                <option value="">Auswählen</option>
+                <option v-for="x in records[t]" :value="x.id">
+                  {{ title(t, x) }}
+                </option>
+              </select>
+              <select v-else-if="t === 'type'" v-model="d[n]">
+                <option
+                  v-for="s in ['Wartung', 'Service', 'Reparatur', 'Pickerl']"
+                >
+                  {{ s }}
+                </option>
+              </select>
+              <input
+                v-else-if="t === 'num'"
+                type="number"
+                :step="newFill && n === 'km' ? 1 : 'any'"
+                :min="newFill && n === 'km' ? 1 : 0"
+                :required="newFill && n === 'km'"
+                :placeholder="
+                  newFill && n === 'km' && lastKm
+                    ? 'Bisher ' + fmt(lastKm) + ' km'
+                    : undefined
+                "
+                v-model.number="d[n]"
+              />
+              <textarea
+                v-else-if="n === 'prCodes'"
+                rows="3"
+                maxlength="2000"
+                spellcheck="false"
+                placeholder="z. B. 1BA, 1ZE, 8T2"
+                v-model="d[n]"
+              ></textarea>
+              <input
+                v-else
+                :type="['date', 'month'].includes(t) ? t : 'text'"
+                v-model="d[n]"
+                :required="['name', 'date', 'start', 'amount'].includes(n)"
+              /> </label
+          ></template>
         </div>
         <details v-if="k === 'accounts'">
           <summary>Anfangssaldo berechnen</summary>

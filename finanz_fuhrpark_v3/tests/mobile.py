@@ -57,8 +57,38 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         click("Einrichten")
         p.wait_for_selector(".hero")
         check()
+        assert not p.locator("nav").get_by_text("Fahrzeuge", exact=True).count()
+        click("Fahrzeug anlegen")
+        data = {"Bezeichnung":"Werkstatt Test", "Fahrgestellnummer (FIN)":"TEST0000000000001",
+                "Motorcode":"AB1", "Getriebecode":"XY2", "Lacknummer":"0012",
+                "PR-Nummern":"1BA, 1ZE\n8T2"}
+        for label, val in data.items():
+            p.get_by_label(label, exact=True).fill(val)
+        check()
+        click("Speichern")
+        p.locator(".sheet").wait_for(state="detached")
+        p.locator(".vehicle h2").filter(has_text="Werkstatt Test").wait_for()
+        click("Alle Fahrzeuge (4)")
+        assert p.locator(".vehicle").count() == 4
+        p.locator(".vehicle").filter(has_text="Werkstatt Test").get_by_role("button", name="Bearbeiten").click()
+        data["Motorcode"]="CD2"
+        p.get_by_label("Motorcode").fill(data["Motorcode"])
+        click("Speichern")
+        p.locator(".sheet").wait_for(state="detached")
+        p.reload()
+        p.get_by_label("App-Passwort",exact=True).fill("sample-password")
+        click("Öffnen")
+        p.locator(".vehicle-picker button").filter(has_text="Werkstatt Test").click()
+        p.locator(".vehicle summary").click()
+        for val in list(data.values())[1:]:
+            assert val in p.locator(".vehicle-data").inner_text()
+        check()
+        click("Bearbeiten")
+        for label,val in data.items():
+            assert p.get_by_label(label, exact=True).input_value() == val
+        click("Abbrechen")
+        p.locator(".vehicle-picker button").filter(has_text="Mazda").click()
         for tab in [
-            "Fahrzeuge",
             "Tanken",
             "Wartung",
             "Ersatzteile",
@@ -71,7 +101,6 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
             click(tab)
             check()
             if tab in [
-                "Fahrzeuge",
                 "Tanken",
                 "Wartung",
                 "Ersatzteile",

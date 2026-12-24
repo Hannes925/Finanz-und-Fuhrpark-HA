@@ -8,7 +8,7 @@ from vault import check, raw, seal, unpack
 FIN = {"accounts", "tx", "categories", "matches"}
 # field codes: text, date, euro cents, number, boolean, relation, list of relations
 SCHEMA = {
-    "cars": "name plate:@plates year:n km:n picker bought:d price:c fuel:b insurance:b",
+    "cars": "name vin prCodes engineCode gearboxCode paintCode plate:@plates year:n km:n picker bought:d price:c fuel:b insurance:b",
     "plates": "name",
     "fuel": "car:@cars date:d km:n litres:n trip:n rate:n full:b note",
     "service": "car:@cars date:d km:n name type cost:c note next:d nextKm:n items:lines",

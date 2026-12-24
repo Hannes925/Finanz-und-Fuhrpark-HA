@@ -7,6 +7,7 @@ import {
   ChevronRight,
   ShoppingCart,
   CarFront,
+  Pencil,
   ArrowLeftRight,
 } from '@lucide/vue';
 import {
@@ -31,6 +32,7 @@ import {
 } from './model';
 import Editor from './Editor.vue';
 const emit = defineEmits<{ openAccount: [id: string] }>();
+const editingCar = ref<Row>();
 const edit = ref(''),
   year = ref(''),
   show = ref('running');
@@ -281,34 +283,87 @@ function suggest(p: Row) {
   <template v-else>
     <div class="line">
       <h1>Fuhrpark</h1>
-      <button @click="edit = 'cars'"><Plus /> Fahrzeug</button>
+      <button class="primary" @click="edit = 'cars'">
+        <Plus /> Fahrzeug anlegen
+      </button>
     </div>
-    <div class="rail">
+    <div v-if="records.cars.length" class="vehicle-picker">
+      <button
+        :class="{ chosen: !selected }"
+        :aria-pressed="!selected"
+        @click="selected = ''"
+      >
+        <CarFront />Alle Fahrzeuge ({{ records.cars.length }})
+      </button>
       <button
         v-for="c in records.cars"
+        :key="c.id"
+        :aria-pressed="c.id === selected"
         :class="{ chosen: c.id === selected }"
         @click="selected = c.id"
       >
-        {{ c.name }}<small>{{ fmt(km(c)) }} km</small>
+        <span
+          >{{ c.name
+          }}<small>{{
+            c.plate ? name('plates', c.plate) : fmt(km(c)) + ' km'
+          }}</small></span
+        >
       </button>
     </div>
     <div v-if="!cars.length" class="card">
       <h2>Noch kein Fahrzeug</h2>
       <p>Lege ein Fahrzeug an, um mit der Wartungshistorie zu beginnen.</p>
     </div>
-    <article v-for="c in cars" class="stack">
+    <article v-for="c in cars" :key="c.id" class="stack vehicle">
       <div class="hero">
-        <small
-          >{{ name('plates', c.plate) }} ·
-          {{ c.year || 'Baujahr offen' }}</small
-        >
-        <h2>{{ c.name }}</h2>
+        <div class="line">
+          <div>
+            <small
+              >{{ c.plate ? name('plates', c.plate) : 'Ohne Kennzeichen' }} ·
+              {{ c.year || 'Baujahr offen' }}</small
+            >
+            <h2>{{ c.name }}</h2>
+          </div>
+          <button
+            @click="
+              editingCar = c;
+              edit = 'cars';
+            "
+          >
+            <Pencil />Bearbeiten
+          </button>
+        </div>
         <div class="line">
           <strong>{{ fmt(km(c)) }} km</strong
           ><b :class="{ warn: c.picker && c.picker < today().slice(0, 7) }"
             >Pickerl {{ date(c.picker) }}</b
           >
         </div>
+        <details class="vehicle-data">
+          <summary>Technische Daten</summary>
+          <dl class="grid">
+            <div class="wide">
+              <dt>Fahrgestellnummer (FIN)</dt>
+              <dd>{{ c.vin || '–' }}</dd>
+            </div>
+            <div>
+              <dt>Motorcode</dt>
+              <dd>{{ c.engineCode || '–' }}</dd>
+            </div>
+            <div>
+              <dt>Getriebecode</dt>
+              <dd>{{ c.gearboxCode || '–' }}</dd>
+            </div>
+            <div>
+              <dt>Lacknummer</dt>
+              <dd>{{ c.paintCode || '–' }}</dd>
+            </div>
+            <div class="wide">
+              <dt>PR-Nummern</dt>
+              <dd>{{ c.prCodes || '–' }}</dd>
+            </div>
+          </dl>
+        </details>
       </div>
       <div class="grid">
         <button
@@ -359,5 +414,13 @@ function suggest(p: Row) {
       <ShoppingCart />{{ shortage.length }} Artikel unter Mindestbestand
     </button></template
   >
-  <Editor v-if="edit" :kind="edit" @close="edit = ''" />
+  <Editor
+    v-if="edit"
+    :kind="edit"
+    :item="editingCar"
+    @close="
+      edit = '';
+      editingCar = undefined;
+    "
+  />
 </template>

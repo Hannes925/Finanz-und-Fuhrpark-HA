@@ -42,7 +42,6 @@ const initial = ref(false),
   ask = ref(false);
 const fleetTabs = [
   'home',
-  'cars',
   'fuel',
   'service',
   'parts',
@@ -289,7 +288,11 @@ function go(k: string) {
         ><button v-if="unlocked" @click="garage">
           <ShieldCheck />Finanzen sperren
         </button>
-        <select v-else v-model="selected" aria-label="Fahrzeug auswählen">
+        <select
+          v-else-if="section !== 'home'"
+          v-model="selected"
+          aria-label="Fahrzeug auswählen"
+        >
           <option value="">Alle Fahrzeuge</option>
           <option v-for="c in records.cars" :value="c.id">{{ c.name }}</option>
         </select>
