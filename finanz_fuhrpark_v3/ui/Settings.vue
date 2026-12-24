@@ -4,11 +4,55 @@ import Registry from './Registry.vue';
 import { ref } from 'vue';
 import { clear, call, run, download, today, busy, message } from './model';
 const pane = ref('');
+const confirmation = ref('');
+const replace = ref(false);
+const info = ref<{ created: number | null; counts: Record<string, number> }>();
+function openReset() {
+  run(async () => {
+    info.value = await call('reset-info');
+    pane.value = 'empty';
+  });
+}
+function downloadPrevious() {
+  run(async () => {
+    if (!pw.value) throw Error('Bitte aktuelles App-Passwort eingeben.');
+    const backup = await call('reset-backup', { password: pw.value });
+    download(
+      new Blob([JSON.stringify(backup)], { type: 'application/json' }),
+      'Fuhrpark-vor-Wechsel-' + info.value!.created + '.json',
+    );
+    message.value = 'Download angefordert. Bitte Sicherungsdatei prüfen.';
+  });
+}
+function startEmpty() {
+  run(async () => {
+    if (!info.value || confirmation.value !== 'LEER') return;
+    if (
+      !confirm(
+        'Alle Finanz- und Fuhrparkdaten einschließlich eigener Einträge sichern und aus dem aktiven Bestand entfernen? Alle Geräte werden abgemeldet.',
+      )
+    )
+      return;
+    await call('start-empty', {
+      password: pw.value,
+      confirmation: confirmation.value,
+      counts: info.value.counts,
+      replace: replace.value,
+    });
+    reset();
+    clear(true);
+    message.value = 'Der Bestand ist leer. Bitte erneut anmelden.';
+  });
+}
 const file = ref<File>();
 function leave() {
   if (!pane.value) return false;
   if (
-    (pw.value || next.value || repeat.value || file.value) &&
+    (confirmation.value ||
+      pw.value ||
+      next.value ||
+      repeat.value ||
+      file.value) &&
     !confirm('Ungespeicherte Eingaben verwerfen?')
   )
     return true;
@@ -22,6 +66,8 @@ const mode = ref('backup'),
   next = ref(''),
   repeat = ref('');
 function reset() {
+  confirmation.value = '';
+  replace.value = false;
   file.value = undefined;
   pw.value = next.value = repeat.value = '';
 }
@@ -74,8 +120,85 @@ function submit() {
     >
       Sicherung und Sicherheit
     </button>
+    <button @click="openReset" :disabled="busy">
+      Mit leerem Bestand starten
+    </button>
   </template>
-  <button v-else @click="leave">Zurück zu Einstellungen</button>
+  <button v-else :disabled="busy" @click="leave">
+    Zurück zu Einstellungen
+  </button>
+  <form
+    v-if="pane === 'empty' && info"
+    class="card stack"
+    @submit.prevent="startEmpty"
+  >
+    <h2>Mit leerem Bestand starten</h2>
+    <p>
+      Der Wechsel entfernt alle Testdaten und alle eigenen Einträge aus Finanzen
+      und Fuhrpark. App-Passwort und Finanz-PIN bleiben erhalten.
+    </p>
+    <div class="sub">
+      <strong
+        >{{ Object.values(info.counts).reduce((a, b) => a + b, 0) }} Einträge
+        insgesamt</strong
+      >
+      <p>
+        {{ info.counts.accounts || 0 }} Konten ·
+        {{ info.counts.tx || 0 }} Buchungen ·
+        {{ info.counts.cars || 0 }} Fahrzeuge ·
+        {{ info.counts.parts || 0 }} Ersatzteile ·
+        {{ info.counts.orders || 0 }} Bestellungen
+      </p>
+    </div>
+    <p>
+      Vor dem Wechsel speichert die App den gesamten bisherigen Bestand
+      verschlüsselt im App-Speicher von Home Assistant. Das Sicherungspasswort
+      ist das App-Passwort zum Zeitpunkt des Wechsels.
+    </p>
+    <label v-if="info.created || Object.keys(info.counts).length"
+      >Aktuelles App-Passwort<input
+        type="password"
+        required
+        autocomplete="current-password"
+        v-model="pw"
+    /></label>
+    <div v-if="info.created" class="sub stack">
+      <strong
+        >Letzte Wechsel-Sicherung vom
+        {{ new Date(info.created * 1000).toLocaleString('de-AT') }}</strong
+      >
+      <button type="button" @click="downloadPrevious" :disabled="busy">
+        Wechsel-Sicherung herunterladen
+      </button>
+      <small
+        >Unter „Sicherung und Sicherheit“ kannst du die Datei wiederherstellen.
+        Eine Wiederherstellung ersetzt den aktuellen Bestand.</small
+      >
+      <label v-if="Object.keys(info.counts).length" class="check"
+        ><input type="checkbox" required v-model="replace" />Die bisherige
+        Wechsel-Sicherung darf überschrieben werden.</label
+      >
+    </div>
+    <template v-if="Object.keys(info.counts).length">
+      <label
+        >Zur Bestätigung LEER eingeben<input
+          v-model="confirmation"
+          required
+          autocomplete="off"
+          autocapitalize="characters"
+          pattern="LEER"
+      /></label>
+      <button
+        class="primary"
+        :disabled="
+          busy || !pw || confirmation !== 'LEER' || (!!info.created && !replace)
+        "
+      >
+        Sichern und leeren
+      </button>
+    </template>
+    <p v-else>Der Bestand ist bereits leer.</p>
+  </form>
   <Registry v-if="pane === 'categories'" kind="categories" />
   <template v-if="pane === 'security'">
     <form class="card stack" @submit.prevent="submit">

@@ -26,7 +26,7 @@ async def lifespan(app):
                     v.lock.release()
 
     task = asyncio.create_task(cleanup())
-    print("Finanz und Fuhrpark V3.1.8 bereit", flush=True)
+    print("Finanz und Fuhrpark V3.1.9 bereit", flush=True)
     try:
         yield
     finally:
@@ -123,6 +123,31 @@ def api(action: str, body: dict, authorization: str = Header(default="")):
                 return {}
             if action == "lock":
                 s.pop("finance", None)
+                return {}
+            if action in ("reset-info", "reset-backup", "start-empty"):
+                l.key(s, "accounts")
+                with v.database(action == "start-empty") as db:
+                    previous = db.execute("SELECT created FROM reset_backup").fetchone()
+                    counts = dict(db.execute("SELECT kind, COUNT(*) FROM records GROUP BY kind"))
+                    if action == "reset-info":
+                        return {"created": previous[0] if previous else None, "counts": counts}
+                    v.login(db, body["password"])
+                    if action == "reset-backup":
+                        v.check(previous, "Keine Wechsel-Sicherung vorhanden.")
+                        data = db.execute("SELECT payload FROM reset_backup").fetchone()[0]
+                        return Response(content=data, media_type="application/json")
+                    v.check(body.get("confirmation") == "LEER", "Bitte LEER eingeben.")
+                    v.check(counts, "Der Bestand ist bereits leer.")
+                    v.check(counts == body.get("counts"), "Bestand geändert. Bitte Ansicht neu öffnen.", 409)
+                    v.check(not previous or body.get("replace") is True,
+                            "Vorherige Wechsel-Sicherung zuerst prüfen.", 409)
+                    # Keep archive and reset in one transaction. Login keys remain unchanged.
+                    archive = x.export(db, s, body["password"])
+                    db.execute("INSERT OR REPLACE INTO reset_backup VALUES(1,?,?)",
+                               (int(time.time()), v.raw(archive)))
+                    db.execute("DELETE FROM edges")
+                    db.execute("DELETE FROM records")
+                v.sessions.clear()
                 return {}
             if action == "restore":
                 l.key(s, "accounts")

@@ -189,3 +189,38 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     assert not get("freight")
     assert sortedrows(get("orders")) == sortedrows(before["orders"])
     print("PASS 3.1.6 backup without shipping preferences")
+
+    # Only use this temporary test database. Simulate an existing mixed installation.
+    for action in ("reset-info", "reset-backup", "start-empty"):
+        api(action, 403)
+    unlock()
+    snapshot = {k:get(k) for k in ledger.FIELDS}
+    options = dict(password="test-fresh",confirmation="LEER",counts=api("reset-info")["counts"])
+    api("start-empty",403,**(options|dict(password="bad-password")))
+    api("start-empty",400,**(options|dict(confirmation="")))
+    api("start-empty",409,**(options|dict(counts={})))
+    with vault.database(True) as db:
+        db.execute("CREATE TRIGGER stop_reset BEFORE DELETE ON records BEGIN SELECT RAISE(ABORT,'stop'); END")
+    api("start-empty",409,**options)
+    with vault.database(True) as db:
+        db.execute("DROP TRIGGER stop_reset")
+        assert db.execute("SELECT COUNT(*) FROM edges").fetchone()[0] > 0
+    assert api("reset-info")["created"] is None
+    assert get("tx")==snapshot["tx"]
+    api("start-empty",**options)
+    api("list",401,kinds=["cars"])
+    auth(api("login",password="test-fresh"))
+    api("reset-backup",403,password="test-fresh")
+    unlock()
+    assert not any(api("list",kinds=list(ledger.FIELDS)).values())
+    assert api("reset-info")["created"]
+    backup=api("reset-backup",password="test-fresh")
+    save("accounts",name="Mein Konto",opening=0,start="2026-01-01")
+    api("start-empty",409,**(options|dict(counts=api("reset-info")["counts"])))
+    assert backup==api("reset-backup",password="test-fresh")
+    api("restore",password="test-fresh",backup=backup,backupPassword="test-fresh")
+    auth(api("login",password="test-fresh"))
+    unlock()
+    for k in snapshot:
+        assert sortedrows(snapshot[k])==sortedrows(get(k)),k
+    print("PASS reset, rollback, protection, empty start and full recovery")

@@ -395,6 +395,44 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         p.wait_for_url(url+"start")
         assert not errors,errors
         print("PASS iframe: parent history, account, home, exit")
+        p.goto(url)
+        def click(t):
+            p.get_by_role("button", name=t, exact=True).first.click()
+        def sign_in():
+            p.get_by_label("App-Passwort",exact=True).fill("sample-password")
+            click("Öffnen")
+            click("Finanzen")
+            p.locator(".overlay input").fill("4321")
+            click("Entsperren")
+            p.get_by_role("button",name="Finanzen sperren").wait_for()
+        sign_in()
+        click("Einstellungen")
+        click("Mit leerem Bestand starten")
+        p.get_by_label("Aktuelles App-Passwort",exact=True).fill("sample-password")
+        assert p.get_by_role("button",name="Sichern und leeren").is_disabled()
+        p.get_by_label("Zur Bestätigung LEER eingeben").fill("LEER")
+        check()
+        p.once("dialog",lambda d:d.dismiss())
+        click("Sichern und leeren")
+        p.once("dialog",lambda d:d.accept())
+        click("Sichern und leeren")
+        sign_in()
+        click("Erstes Konto anlegen")
+        p.get_by_label("Kontoname").fill("Echtkonto")
+        click("Speichern")
+        p.locator(".rail button").filter(has_text="Echtkonto").wait_for()
+        assert p.locator(".rail button").count()==1
+        click("Einstellungen")
+        click("Mit leerem Bestand starten")
+        p.get_by_label("Aktuelles App-Passwort",exact=True).fill("sample-password")
+        with p.expect_download() as download:
+            click("Wechsel-Sicherung herunterladen")
+        import json
+        assert json.loads(download.value.path().read_text())["format"]=="ff31"
+        check()
+        click("Finanzen sperren")
+        p.get_by_text("Noch kein Fahrzeug",exact=True).wait_for()
+        print("PASS mobile switch to empty, first account, recovery download")
     except:
         print(errors, p.inner_text("body")[:470])
         raise

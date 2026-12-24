@@ -307,7 +307,10 @@ function bulk() {
     <button @click="edit(undefined, 'transfer')">Umbuchung</button
     ><button @click="extra = !extra"><SlidersHorizontal />Filter</button>
   </div>
-  <button v-if="k === 'accounts'" @click="emit('openAccount')">
+  <button
+    v-if="k === 'accounts' && records.accounts.length"
+    @click="emit('openAccount')"
+  >
     Alle Buchungen <ChevronRight />
   </button>
   <Importer

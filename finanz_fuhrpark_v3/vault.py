@@ -71,6 +71,9 @@ def init():
         db.execute(
             "CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY,kind TEXT NOT NULL,rev INTEGER NOT NULL,payload BLOB NOT NULL)"
         )
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS reset_backup(id INTEGER PRIMARY KEY CHECK(id=1), created INTEGER NOT NULL, payload BLOB NOT NULL)"
+        )
         db.execute("CREATE INDEX IF NOT EXISTS kind_index ON records(kind)")
         db.execute(
             "CREATE TABLE IF NOT EXISTS edges(src TEXT REFERENCES records(id) ON DELETE CASCADE,dst TEXT REFERENCES records(id) ON DELETE RESTRICT,PRIMARY KEY(src,dst))"

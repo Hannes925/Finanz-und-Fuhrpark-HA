@@ -1,15 +1,23 @@
-# Finanz und Fuhrpark 3.1.8
+# Finanz und Fuhrpark 3.1.9
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.8. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.9. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
 ## Einstieg
 
 1. Im App-Store das Repository https://github.com/Hannes925/Finanz-und-Fuhrpark-HA aktualisieren. **Finanz und Fuhrpark V3.1** installieren oder den V3-Eintrag aktualisieren. Beim lokalen Installationspaket den entpackten App-Ordner in die Freigabe local_apps legen und im Store nach Aktualisierungen suchen. Lokale Installationen beziehen keine Updates aus dem GitHub-Repository.
-2. App starten. Die Einrichtung bietet erfundene Testdaten, ein leeres Girokonto oder die Wiederherstellung einer verschlüsselten 3.1-Sicherung. Standard ist ein leeres Girokonto. Die Testdaten werden nur auf Wunsch eingerichtet. Für den Umstieg von Demo auf echte Daten eine separate leere Installation verwenden oder die ausschließlich für Tests verwendete Installation nach Sicherung neu einrichten.
+2. App starten. Die Einrichtung bietet erfundene Testdaten, ein leeres Girokonto oder die Wiederherstellung einer verschlüsselten 3.1-Sicherung. Standard ist ein leeres Girokonto. Die Testdaten werden nur auf Wunsch eingerichtet. Für den späteren Wechsel zu eigenen Daten steht in den Finanzeinstellungen „Mit leerem Bestand starten“ bereit.
 3. App-Passwort und vierstellige Finanz-PIN festlegen. Beide sicher verwahren. Ohne PIN ist der Zugriff auf die Finanzen nur über eine vorhandene 3.1-Sicherung mit eigenem Sicherungspasswort in einer frischen Installation möglich.
 4. Zum Sichern unter Finanzen → Einstellungen → Sicherung und Sicherheit ein separates Passwort wählen und die heruntergeladene JSON-Datei geschützt verwahren. Die Datei enthält beide Bereiche.
+
+## Von Testdaten zum leeren Bestand
+
+Unter **Finanzen → Einstellungen → Mit leerem Bestand starten** die Anzahl der Einträge prüfen. Der Wechsel entfernt **alle** Daten beider Bereiche aus dem aktiven Bestand, auch eigene Einträge. Bei gemischten Daten vorher prüfen, welche Angaben noch benötigt werden. Erst nach Eingabe des App-Passworts und des Wortes **LEER** sowie Bestätigung von **Sichern und leeren** wird die Änderung wirksam. Alle Sitzungen enden. Mit demselben App-Passwort und derselben PIN erneut anmelden. Im Fuhrpark das erste Fahrzeug, unter Finanzen das erste Konto anlegen.
+
+Die App speichert automatisch eine verschlüsselte Wechsel-Sicherung in ihrer lokalen Datenbank. Das Sicherungspasswort ist das zum Zeitpunkt des Wechsels gültige App-Passwort. Nach der Anmeldung im selben Menü über **Wechsel-Sicherung herunterladen** eine externe Kopie sichern. Die reguläre JSON-Sicherung enthält nur den aktiven Bestand. Bei einer Deinstallation kann die lokale Wechsel-Sicherung verloren gehen. Ein weiterer Wechsel überschreibt sie nur nach zusätzlicher Zustimmung.
+
+Unter **Finanzen → Einstellungen → Sicherung und Sicherheit → Sicherung wiederherstellen** lässt sich die heruntergeladene Datei einlesen. Das ersetzt den aktuellen Bestand. Vorher neue Daten separat sichern.
 
 ## Navigation und Einstellungen
 

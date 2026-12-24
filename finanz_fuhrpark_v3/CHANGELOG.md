@@ -1,3 +1,9 @@
+# 3.1.9
+
+- Über die Finanzeinstellungen von der Demo zu einem leeren Bestand wechseln. Das Update selbst verändert keine Einträge.
+- Den alten Bestand beim Wechsel verschlüsselt sichern. App-Passwort und Finanz-PIN bleiben erhalten.
+- Erstes Konto direkt aus der leeren Finanzübersicht anlegen.
+
 # 3.1.8
 
 - Lieferant je Artikel in der Einkaufsliste frei aus bisherigen Lieferanten wählen. „Automatisch“ stellt die günstigste Auswahl wieder her.

@@ -158,7 +158,10 @@ function expense(c: Row) {
     <div class="hero">
       <small>Kontostand heute · alle Konten</small>
       <h1>{{ euro(total) }}</h1>
-      <div class="bar">
+      <button v-if="!records.accounts.length" @click="edit = 'accounts'">
+        <Plus />Erstes Konto anlegen
+      </button>
+      <div v-else class="bar">
         <button @click="edit = 'tx'"><Plus /> Buchung</button
         ><button @click="edit = 'transfer'">
           <ArrowLeftRight /> Umbuchung
