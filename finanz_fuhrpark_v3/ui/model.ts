@@ -351,3 +351,18 @@ export function variantText(p: Row) {
     .filter(Boolean)
     .join(' / ');
 }
+
+export const catKey = (s: string) =>
+  s.trim().replace(/\s+/g, ' ').toLowerCase();
+export const activeCategories = computed(() =>
+  records.categories
+    .filter((c) => c.approved && c.parent?.trim() && c.name?.trim())
+    .sort(
+      (a, b) =>
+        a.parent.localeCompare(b.parent, 'de') ||
+        a.name.localeCompare(b.name, 'de'),
+    ),
+);
+export const byCategory = computed(
+  () => new Map(activeCategories.value.map((c) => [c.id, c])),
+);

@@ -16,7 +16,7 @@ SCHEMA = {
     "freight": "name shipping:c",
     "orders": "name date:d invoice shipping:c discount:c items:lines",
     "accounts": "name start:d opening:c savings catalog:b",
-    "categories": "name parent",
+    "categories": "name parent approved:b",
     "tx": "account:@accounts date:d name amount:c category:@categories note bankId sourceRef",
     "matches": "tx:@tx target:target",
 }
@@ -209,6 +209,15 @@ def put(db, s, k, value, internal=False):
                 "Umbuchungen als Paar löschen und neu anlegen.",
             )
     v, refs = normalize(db, k, value, id)
+    if k == "categories" and not internal:
+        check(v["parent"].strip(), "Hauptkategorie angeben.")
+        if not old and "approved" not in value:
+            v["approved"] = True
+        if v["approved"]:
+            def pair_key(x):
+                return tuple(" ".join(x[n].split()).casefold() for n in ("parent", "name"))
+            check(not any(c["id"] != id and c.get("approved") and pair_key(c) == pair_key(v)
+                          for c in rows(db, s, k)), "Dieses Paar ist bereits freigegeben.")
     if k == "freight":
         v["name"] = " ".join(v["name"].casefold().split())
         check(all(x["id"] == id or x["name"] != v["name"] for x in rows(db, s, k)),
@@ -233,8 +242,10 @@ def put(db, s, k, value, internal=False):
             one(db, s, v["savings"], "accounts")
         if old:
             v["catalog"] = decode(s, old).get("catalog", False)
-    if k == "tx" and not internal and v["category"]:
+    if k == "tx" and not internal:
+        check(v["category"], "Haupt- und Unterkategorie auswählen.")
         category = one(db, s, v["category"], "categories")
+        check(category.get("approved") and category["parent"].strip(), "Kategorien zuerst freigeben.")
         if is_saving(category):
             target = savings_target(rows(db, s, "accounts"), v["account"])
             if target:

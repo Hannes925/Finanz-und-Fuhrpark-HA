@@ -69,16 +69,21 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     a = [-51.2, note, "24.12.2026", "Tanken", "001", "Banktext", "Mobilität"]
     b = [-5, " abc ", "24.12.2026", "Tanken", "002", "Banktext", "Betrieb"]
     z = [-100, note, "22.12.2026", "sparen", "003", "Umbuchung", "Sparen"]
-    assert "Sparkonto" in bank([header, a, b, z], 400)["error"]
+    assert len(bank([header,a,b,z],preview=True)["issues"])==3
     assert not get("categories") and not get("tx")
+    gas = save("categories",parent="Mobilität",name="Tanken")
+    company = save("categories",parent="Betrieb",name="Tanken")
+    save("categories",parent="Sparen",name="Sparen")
+    assert "Sparkonto" in bank([header, a, b, z], 400)["error"]
+    assert len(get("categories"))==3 and not get("tx")
     giro = save("accounts", **dict(giro, savings=savings["id"]))
     preview = bank([header, a, b, z], preview=True)
     assert (
         preview["added"] == 3
         and preview["transfers"] == 1
-        and len(preview["created"]) == 6
+        and len(preview["created"]) == 0
     )
-    assert not get("categories") and not get("tx")
+    assert len(get("categories"))==3 and not get("tx")
     assert bank([header, a, b, z]) == preview
     assert bank([header, a, b, z])["skipped"] == 3
     tx = get("tx")
@@ -138,6 +143,22 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     assert get("tx")[-1]["amount"] == -1300
     api("delete", kind="tx", value=r)
     assert len(get("tx")) == 6
+    inactive=save("categories",parent="Mobilität",name="Alt",approved=False)
+    mixed=[header,[-8,note,"24.12.2026","Tanken","004","A","Mobilität"],
+           [-2,note,"24.12.2026","Alt","005","Y","Mobilität"],
+           [-5,note,"24.12.2026","","006","Z",""]]
+    report=bank(mixed,preview=True)
+    assert [i["row"] for i in report["issues"]]==[3,4]
+    assert report["issues"][0]["note"]==note and len(get("tx"))==6
+    bank(mixed,400,assignments={"3":gas["id"]})
+    bank(mixed,400,assignments={"3":inactive["id"],"4":gas["id"]})
+    assert len(get("tx"))==6
+    choices={"3":company["id"],"4":gas["id"]}
+    assert bank(mixed,preview=True,assignments=choices)["added"]==3
+    assert len(get("tx"))==6
+    assert bank(mixed,assignments=choices)["added"]==3
+    assert [x["category"] for x in get("tx")[-2:]]==list(choices.values())
+    assert len(get("categories"))==4
     print(
         "PASS Excel, CSV, exact notes, category locks, repair, duplicate protection, savings and rollback"
     )

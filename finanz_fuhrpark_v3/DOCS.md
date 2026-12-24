@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.1.10
+# Finanz und Fuhrpark 3.1.11
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.10. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.11. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -55,7 +55,9 @@ Vor jeder Korrektur über **Finanzen → Einstellungen → Sicherung und Sicherh
 
 Die Spalten dürfen in beliebiger Reihenfolge stehen. Im ersten Tabellenblatt in Zeile 1 die Überschriften ID, Datum, Buchungstext, Betrag, Hauptkategorie, Unterkategorie und Verwendungszweck verwenden. Die ID ist optional. Verwendungszwecke mit führenden Nullen in Excel als Text speichern. Bei CSV mit Trennzeichen im Text das Feld in doppelte Anführungszeichen setzen. Der Text der Zelle einschließlich Leerzeichen und Zeilenumbrüchen bleibt erhalten. Ohne Bank-ID kann ein erneuter normaler Import Duplikate anlegen.
 
-Beim ersten Kategorieimport werden Hauptkategorien und zugehörige Unterkategorien angelegt. Bei früheren Importen mit Bank-IDs die Einrichtung mit der Originaldatei über den Korrekturmodus abschließen. Für Folgeimporte wird der gemeinsame Katalog verwendet. Neue Kombinationen vorab unter **Einstellungen → Kategorien** anlegen. Eine unbekannte Kombination stoppt den Import mit Zeilennummer. Unter **Übersicht** eine Hauptkategorie und dann eine Unterkategorie oder alle Buchungen dieser Hauptkategorie öffnen. Der gewählte Zeitraum bleibt wirksam.
+Unter **Finanzen → Einstellungen → Kategorien** für jedes zulässige Paar eine Haupt- und Unterkategorie eingeben. Vor dem ersten Import nach dem Update bestehende Paare einmalig freigeben. Alte Einträge bleiben erhalten, da frühere Versionen auch fehlerhafte Texte als Kategorien anlegen konnten. Eine Freigabe gilt für alle Buchungen mit genau diesem Eintrag. Umbenennen wirkt ebenfalls auf den gesamten zugeordneten Bestand. Bei einzelnen Fehlern die Buchung selbst bearbeiten. Im Konto über **Filter → Nur ungeklärte Buchungen** nacharbeiten.
+
+Der Import erstellt keine Kategorien. Er vergleicht beide Spalten gemeinsam und ignoriert Unterschiede in Großschreibung und Leerraum. Bei fehlenden oder unbekannten Angaben die Zuordnung zeilenweise prüfen. Über Zurück kann die letzte Auswahl geändert werden. Erst nach der Vorschau und Bestätigung wird gespeichert. Beim Abbrechen oder Ablaufen der Sitzung gehen noch offene Zuordnungen verloren. Unter **Übersicht** eine Hauptkategorie und dann eine Unterkategorie oder alle Buchungen dieser Hauptkategorie öffnen. Der gewählte Zeitraum bleibt wirksam.
 
 ## Sparen
 

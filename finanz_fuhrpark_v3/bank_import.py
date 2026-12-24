@@ -44,8 +44,8 @@ def import_bank(db, s, header, table, body, day, num):
     repair = body.get("repair") is True
     if repair:
         check(
-            {"main", "sub", "note"} <= fields.keys(),
-            "Zur Korrektur Hauptkategorie, Unterkategorie und Verwendungszweck angeben.",
+            "note" in fields,
+            "Zur Korrektur Verwendungszweck angeben.",
         )
     account = one(db, s, body["target"], "accounts")
     transactions = rows(db, s, "tx")
@@ -57,65 +57,23 @@ def import_bank(db, s, header, table, body, day, num):
         if ref:
             ids[ref].append(t)
         by_data[(t["date"], t["amount"], t["name"])].append(t)
-    catalogs = rows(db, s, "categories")
     categories = defaultdict(list)
-    for c in catalogs:
-        categories[norm(c["parent"]), norm(c["name"])].append(c)
-    locked = any(a.get("catalog") for a in rows(db, s, "accounts"))
-    legacy = any(
-        t["bankId"] and not t["bankId"].startswith("pair:") for t in transactions
-    )
-    allow_new = not locked and (repair or not legacy or not catalogs)
-    created = []
+    active = set()
+    for c in rows(db, s, "categories"):
+        if c.get("approved") and c["parent"].strip() and c["name"].strip():
+            categories[norm(c["parent"]), norm(c["name"])].append(c["id"])
+            active.add(c["id"])
+    choices = body.get("assignments", {})
+    check(isinstance(choices, dict), "Zuordnungen prüfen.")
+    remaining = set(choices)
+    issues = []
     uncertain = []
     duplicates = []
     mapping = {k: header[i] for k, i in fields.items()}
 
-    def category(main, sub):
-        if not main and not sub:
-            return ""
-        if not main:
-            matches = [
-                x
-                for (p, n), items in categories.items()
-                if p and n == norm(sub)
-                for x in items
-            ]
-            check(
-                len(matches) == 1,
-                "Hauptkategorie fehlt oder Unterkategorie ist nicht eindeutig.",
-            )
-            return matches[0]["id"]
-        pair = (norm(main), norm(sub)) if sub else ("", norm(main))
-        candidates = categories.get(pair, [])
-        check(
-            len(candidates) <= 1,
-            "Kategorie mehrfach vorhanden. Bitte in Einstellungen prüfen.",
-        )
-        if candidates:
-            return candidates[0]["id"]
-        root = ("", norm(main))
-        has_parent = any(p == norm(main) for p, n in categories)
-        check(
-            allow_new or (not sub and has_parent),
-            "Unbekannte Kategorie „"
-            + " / ".join(filter(None, [main, sub]))
-            + "“. Bitte zuerst in den Einstellungen anlegen.",
-        )
-        if sub and not categories.get(root) and not has_parent:
-            category(main, "")
-        parent = categories[root][0]["name"] if sub and categories.get(root) else main
-        obj = put(
-            db, s, "categories", dict(parent=parent if sub else "", name=sub or main)
-        )
-        categories[pair].append(obj)
-        created.append(" / ".join(filter(None, [obj["parent"], obj["name"]])))
-        return obj["id"]
-
     added = updated = skipped = transfers = 0
     used = set()
     seen = set()
-    categorized = False
     destinations = set()
     for i, row in enumerate(table, 2):
         check(i <= 50001, "Maximal 50.000 Zeilen.")
@@ -133,7 +91,7 @@ def import_bank(db, s, header, table, body, day, num):
 
         try:
             check(
-                len(row) <= len(header) and len(row) > max(fields.values()),
+                len(row) <= len(header) and len(row) > max(j for k, j in fields.items() if k not in ("main", "sub")),
                 "Spaltenzahl stimmt nicht. Texte mit Trennzeichen in Anführungszeichen setzen.",
             )
             ref = text("id")
@@ -179,9 +137,23 @@ def import_bank(db, s, header, table, body, day, num):
                     skipped += 1
                     continue
                 value = dict(old)
-            value["category"] = category(text("main"), text("sub"))
             value["note"] = str(raw("note"))
-            categorized |= bool(value["category"])
+            candidates = categories.get((norm(text("main")), norm(text("sub"))), [])
+            key = str(i)
+            if len(candidates) == 1:
+                value["category"] = candidates[0]
+            elif key in choices:
+                check(isinstance(choices[key], str) and choices[key] in active,
+                      "Ungültige Zuordnung. Bitte Vorschau neu starten.")
+                value["category"] = choices[key]
+                remaining.remove(key)
+            else:
+                check(body.get("preview") is True,
+                      "Kategorie fehlt oder ist nicht eindeutig. Bitte einzeln zuordnen.")
+                issues.append(dict(row=i, main=text("main"), sub=text("sub"),
+                                   name=signature[2], date=signature[0],
+                                   amount=signature[1], note=value["note"]))
+                continue
             saved = put(db, s, "tx", value)
             if saved["bankId"].startswith("pair:"):
                 transfers += 1
@@ -196,14 +168,13 @@ def import_bank(db, s, header, table, body, day, num):
                 False,
                 f"Zeile {i}: " + getattr(exc, "detail", "Werte und Spalten prüfen."),
             )
-    check(added + updated + skipped, "Keine Datensätze gefunden.")
-    if categorized and not locked:
-        put(db, s, "accounts", dict(account, catalog=True), True)
+    check(not remaining, "Zuordnungen geändert. Bitte Vorschau neu starten.")
+    check(added + updated + skipped or issues, "Keine Datensätze gefunden.")
     return dict(
         added=added,
         updated=updated,
         skipped=skipped,
-        created=created,
+        created=[], issues=issues,
         mapping=mapping,
         ambiguous=uncertain,
         paired=duplicates,

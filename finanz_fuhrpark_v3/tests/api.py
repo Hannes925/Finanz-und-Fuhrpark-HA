@@ -85,7 +85,7 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     buf = c.post("/api/template", json={"kind": "tx", "format": "xlsx"}).content
     w = load_workbook(io.BytesIO(buf))
     assert w.active.max_column == 7
-    w.active.append(["x", "01.01.2017", "Exakt", -52.34, "Auto", "Tanken", "test"])
+    w.active.append(["x", "01.01.2017", "Exakt", -52.34, "Mobilität", "Tanken", "test"])
     blob = io.BytesIO()
     w.save(blob)
     api(
@@ -95,8 +95,8 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
         file=base64.b64encode(blob.getvalue()).decode(),
     )
     assert get("tx")[-1]["amount"] == -5234
-    csv = "ID;Datum;Buchungstext;Betrag;Kontostand\n" + "".join(
-        f"r{i};02.01.2017;Private Ausgabe;-10,20;kaputt\n" for i in range(5215)
+    csv = "ID;Datum;Buchungstext;Betrag;Kontostand;Hauptkategorie;Unterkategorie\n" + "".join(
+        f"r{i};02.01.2017;Private Ausgabe;-10,20;kaputt;Mobilität;Tanken\n" for i in range(5215)
     )
     t = time.monotonic()
     assert (
@@ -109,7 +109,7 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
         == 5215
     )
     print("5215 CSV", round(time.monotonic() - t, 3), "s")
-    assert get("accounts")[0] == dict(a, catalog=True, rev=a["rev"]+1)
+    assert get("accounts")[0] == a
     rec = get("tx")[-1]
     orig = ledger.decode
     calls = []
@@ -124,7 +124,7 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     print(
         "single edit ms", round((time.monotonic() - t) * 1000, 3), "decoded", len(calls)
     )
-    assert set(calls) == {rec["id"]} and updated["rev"] == rec["rev"] + 1
+    assert set(calls) == {rec["id"], rec["category"]} and updated["rev"] == rec["rev"] + 1
     ledger.decode = orig
     api("save", 409, kind="tx", value=rec)
     assert b"Private Ausgabe" not in vault.DB.read_bytes()

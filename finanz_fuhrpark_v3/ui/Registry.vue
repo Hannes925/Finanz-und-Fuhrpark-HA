@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import CategoryFields from './CategoryFields.vue';
+import { byCategory, activeCategories, catKey } from './model';
 import { computed, ref, watch } from 'vue';
 import {
   ArrowLeft,
@@ -36,6 +38,7 @@ import {
   load,
   run,
   busy,
+  save,
   message,
 } from './model';
 import Editor from './Editor.vue';
@@ -58,6 +61,8 @@ watch(scope, (x) => {
 
 const k = props.kind;
 const purchasePart = ref('');
+const mainFilter = ref(''),
+  missing = ref(false);
 const supplier = ref('');
 function purchase(orderId?: string) {
   purchasePart.value = item.value!.id;
@@ -131,6 +136,10 @@ const list = computed(() =>
           (props.accountId
             ? x.account !== props.accountId
             : account.value && x.account !== account.value) ||
+          (missing.value && (paired(x) || byCategory.value.has(x.category))) ||
+          (mainFilter.value &&
+            catKey(byCategory.value.get(x.category)?.parent || '') !==
+              mainFilter.value) ||
           (category.value && x.category !== category.value))
       )
         return false;
@@ -178,6 +187,8 @@ const list = computed(() =>
 );
 watch(list, () => (limit.value = 50));
 function reset() {
+  missing.value = false;
+  mainFilter.value = '';
   query.value =
     account.value =
     category.value =
@@ -349,13 +360,16 @@ function bulk() {
         </option>
       </select></label
     >
-    <label
-      >Kategorie<select v-model="category">
-        <option value="">Alle</option>
-        <option v-for="c in records.categories" :value="c.id">
-          {{ title('categories', c) }}
-        </option>
-      </select></label
+    <CategoryFields filter v-model="category" v-model:main="mainFilter" />
+    <label class="check wide"
+      ><input
+        type="checkbox"
+        v-model="missing"
+        @change="
+          category = '';
+          mainFilter = '';
+        "
+      />Nur ungeklärte Buchungen</label
     >
     <label>Von<input type="date" v-model="from" /></label
     ><label>Bis<input type="date" v-model="to" /></label>
@@ -365,14 +379,9 @@ function bulk() {
     <p v-if="!bounds">Betrag prüfen</p>
     <button @click="reset">Zurücksetzen</button>
     <hr class="wide" />
-    <label
-      >Allen Treffern zuordnen<select v-model="newCat">
-        <option value="">Kategorie wählen</option>
-        <option v-for="c in records.categories" :value="c.id">
-          {{ title('categories', c) }}
-        </option>
-      </select></label
-    ><button :disabled="busy || !newCat" @click="bulk">Übernehmen</button>
+    <strong class="wide">Allen Treffern zuordnen</strong>
+    <CategoryFields v-model="newCat" />
+    <button :disabled="busy || !newCat" @click="bulk">Übernehmen</button>
   </div>
   <small
     >{{ list.length }} Einträge
@@ -380,6 +389,11 @@ function bulk() {
       k === 'tx' ? ' · Summe ' + euro(sum(list, (x) => x.amount)) : ''
     }}</small
   >
+  <p v-if="k === 'categories'">
+    Nur freigegebene Paare sind auswählbar. Bitte bisherige Paare einmal prüfen
+    und einzeln freigeben. Einzelne Hauptkategorien brauchen zuerst eine
+    Unterkategorie. Gesperrte Zuordnungen bleiben in alten Buchungen erhalten.
+  </p>
   <div class="list">
     <section v-for="x in list.slice(0, limit)" :key="x.id">
       <button
@@ -400,6 +414,13 @@ function bulk() {
           right(x)
         }}</b
         ><ChevronRight />
+      </button>
+      <button
+        v-if="k === 'categories' && x.parent"
+        :disabled="busy"
+        @click="run(() => save('categories', { ...x, approved: !x.approved }))"
+      >
+        {{ x.approved ? 'Freigegeben · Sperren' : 'Freigeben' }}
       </button>
     </section>
     <p v-if="!list.length">Keine passenden Einträge.</p>

@@ -1,3 +1,9 @@
+# 3.1.11
+
+- Getrennte, voneinander abhängige Auswahlfelder für Buchungen, Filter und Mehrfachzuordnung.
+- Bestehende Paare in den Einstellungen einzeln freigeben. Ungeklärte Buchungen gezielt filtern.
+- Excel- und CSV-Import mit Einzelprüfung unbekannter und unvollständiger Paare vor der Bestätigung. Keine automatische Anlage von Kategorien.
+
 # 3.1.10
 
 - Buchungen über benannte Spalten importieren. Verwendungszweck als eigenen Text einschließlich Leerzeichen und Zeilenumbrüchen erhalten.

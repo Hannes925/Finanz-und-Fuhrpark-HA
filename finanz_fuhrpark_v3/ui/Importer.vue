@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import CategoryFields from './CategoryFields.vue';
+import { activeCategories, euro, date, type Row, error } from './model';
+import { computed, watch } from 'vue';
+import { onBack } from './back';
 import { ref } from 'vue';
 import {
   call,
@@ -20,6 +24,45 @@ const target = ref(
 );
 const file = ref<File>();
 const repair = ref(false);
+const pending = ref<Row[]>([]),
+  index = ref(0),
+  choices = ref<Record<string, string>>({});
+const current = computed(() => pending.value[index.value]);
+function reset() {
+  pending.value = [];
+  choices.value = {};
+  index.value = 0;
+}
+watch([file, target, repair], reset);
+function cancel() {
+  if (
+    !busy.value &&
+    (!Object.keys(choices.value).length ||
+      confirm('Bisherige Zuordnungen verwerfen?'))
+  )
+    reset();
+}
+onBack(() => {
+  if (!current.value) return false;
+  if (!busy.value && index.value) index.value--;
+  else cancel();
+  return true;
+});
+let lastActive = 0;
+function next() {
+  if (!choices.value[current.value.row]) return;
+  if (index.value + 1 === pending.value.length) {
+    apply();
+    return;
+  }
+  index.value++;
+  if (Date.now() - lastActive > 90000) {
+    lastActive = Date.now();
+    void call('list', { kinds: [] }).catch((e) => {
+      error.value = e.message;
+    });
+  }
+}
 function template(format: string) {
   run(async () =>
     download(
@@ -72,9 +115,16 @@ function apply() {
       file: await fileData(file.value),
       target: target.value,
       repair: repair.value,
+      assignments: choices.value,
     };
     if (props.kind === 'tx') {
       const preview = await call('import', { ...input, preview: true });
+      if (preview.issues.length) {
+        pending.value = preview.issues;
+        index.value = 0;
+        lastActive = Date.now();
+        return;
+      }
       const account = records.accounts.find((a) => a.id === target.value);
       const summary = [
         'Konto „' + account?.name + '“',
@@ -101,9 +151,7 @@ function apply() {
           ' Korrekturen · ' +
           preview.skipped +
           ' übersprungen',
-        preview.created.length + ' neue Kategorien',
-        preview.created.slice(0, 10).join(', ') +
-          (preview.created.length > 10 ? ' …' : ''),
+        Object.keys(choices.value).length + ' einzeln zugeordnet',
         preview.transfers
           ? preview.transfers +
             ' Gegenbuchungen auf ' +
@@ -120,6 +168,7 @@ function apply() {
     await load(
       props.kind === 'tx' ? ['categories', 'accounts', 'tx'] : [props.kind],
     );
+    reset();
     emit('imported');
     message.value =
       (r.updated || r.added) +
@@ -154,8 +203,12 @@ function apply() {
         </p>
         <p>
           Hauptkategorie, Unterkategorie und Verwendungszweck in getrennten
-          Spalten angeben. Nach dem ersten Kategorieimport neue Kategorien unter
-          Einstellungen anlegen.
+          Spalten angeben. Nur freigegebene Paare werden übernommen. Fehlende
+          oder abweichende Angaben prüfst du einzeln vor dem Speichern.
+        </p>
+        <p v-if="!activeCategories.length">
+          Zuerst unter Finanzen → Einstellungen → Kategorien mindestens ein Paar
+          freigeben.
         </p>
         <p>
           Für „Sparen / Sparen“ das Ziel in den Kontoeinstellungen festlegen.
@@ -193,9 +246,48 @@ function apply() {
         accept=".xlsx,.csv"
         @change="file = ($event.target as HTMLInputElement).files?.[0]"
       />
-      <button :disabled="busy || !file" @click="apply">
+      <button
+        :disabled="busy || !file || (kind === 'tx' && !activeCategories.length)"
+        @click="apply"
+      >
         {{ kind === 'orders' ? 'Vorschau prüfen' : 'Importieren' }}
       </button>
     </div>
   </component>
+  <div
+    class="overlay"
+    v-if="current"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Kategorie zuordnen"
+  >
+    <form class="sheet" :key="current.row" @submit.prevent="next">
+      <strong
+        >Kategorie zuordnen · {{ index + 1 }} von {{ pending.length }}</strong
+      >
+      <small
+        >Zeile {{ current.row }} · {{ date(current.date) }} ·
+        {{ euro(current.amount) }}</small
+      >
+      <b>{{ current.name }}</b>
+      <div class="purpose">{{ current.note || 'Kein Verwendungszweck' }}</div>
+      <small
+        >In der Datei · {{ current.main || '(leer)' }} /
+        {{ current.sub || '(leer)' }}</small
+      >
+      <CategoryFields v-model="choices[current.row]" required />
+      <small v-if="error">{{ error }}</small>
+      <div class="line">
+        <button type="button" @click="cancel" :disabled="busy">
+          Abbrechen
+        </button>
+        <button type="button" v-if="index" @click="index--" :disabled="busy">
+          Zurück
+        </button>
+        <button class="primary" :disabled="busy || !choices[current.row]">
+          {{ index + 1 === pending.length ? 'Vorschau' : 'Weiter' }}
+        </button>
+      </div>
+    </form>
+  </div>
 </template>

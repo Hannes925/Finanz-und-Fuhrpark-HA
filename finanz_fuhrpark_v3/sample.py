@@ -124,7 +124,9 @@ def seed(db, s):
                     name="Tankstelle Demo",
                     category=gas,
                 )
-    add("tx", name="Gehalt · Demo", date=ago(15), amount=225000, account=a)
+    income = add("categories", name="Gehalt", parent="Einkommen")
+    add("categories", name="Zinsen", parent="Bank")
+    add("tx", category=income, name="Gehalt · Demo", date=ago(15), amount=225000, account=a)
     add(
         "tx",
         name="Versicherung TEST 31",

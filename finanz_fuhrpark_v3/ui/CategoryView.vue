@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { byCategory, catKey } from './model';
 import { computed, ref, watch } from 'vue';
 import { type Row, records, paired, euro, name, date } from './model';
 import { onBack } from './back';
@@ -29,7 +30,7 @@ type Branch = { key: string; label: string; amount: number; entries: Row[] };
 type Root = Branch & { children: Map<string, Branch> };
 const groups = computed(() => {
   const map = new Map<string, Root>();
-  const cats = new Map(records.categories.map((c) => [c.id, c]));
+  const cats = byCategory.value;
   for (const row of records.tx) {
     if (props.year && !row.date.startsWith(props.year)) continue;
     if (
@@ -40,8 +41,8 @@ const groups = computed(() => {
     )
       continue;
     const cat = cats.get(row.category);
-    const label = cat ? cat.parent || cat.name : 'Ohne Kategorie';
-    const key = cat ? 'cat:' + label.trim().toLowerCase() : 'none';
+    const label = cat ? cat.parent || cat.name : 'Zu prüfen';
+    const key = cat ? 'cat:' + catKey(label) : 'none';
     let root = map.get(key);
     if (!root) {
       root = { key, label, amount: 0, entries: [], children: new Map() };
@@ -50,7 +51,7 @@ const groups = computed(() => {
     const value = Math.abs(row.amount);
     root.amount += value;
     root.entries.push(row);
-    const subkey = row.category || 'none';
+    const subkey = cat?.id || 'none';
     let sub = root.children.get(subkey);
     if (!sub) {
       sub = {

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import CategoryFields from './CategoryFields.vue';
+import { byCategory, activeCategories, catKey } from './model';
 import Maker from './Maker.vue';
 import { onBack } from './back';
 import { computed, ref } from 'vue';
@@ -106,8 +108,9 @@ const fields: Record<string, string[]> = {
     'savings|Sparkonto für Sparen / Sparen|accounts',
   ],
   categories: [
-    'name|Kategoriename',
-    'parent|Hauptkategorie (leer für eigene Hauptkategorie)',
+    'parent|Hauptkategorie',
+    'name|Unterkategorie',
+    'approved|Für Buchungen freigegeben|check',
   ],
   tx: [
     'account|Konto|accounts',
@@ -156,6 +159,13 @@ const row = ref<Row>(
       ),
 );
 const d = row.value;
+if (k === 'categories') d.approved = d.id ? !!d.approved : true;
+const legacy =
+  k === 'tx' && !paired(d) && d.category && !byCategory.value.has(d.category)
+    ? name('categories', d.category)
+    : '';
+if (legacy) d.category = '';
+
 const newFill = k === 'fuel' && !props.item;
 if (newFill) d.km = '';
 const lastKm = computed(() => {
@@ -404,7 +414,13 @@ function calc() {
             <h3 v-if="k === 'cars' && n === 'bought'" class="wide">
               Anschaffung und Kosten
             </h3>
-            <div v-if="t === 'supplier'" class="wide stack">
+            <template v-if="k === 'tx' && n === 'category'">
+              <small class="wide" v-if="legacy"
+                >Bisherige Zuordnung zur Prüfung · {{ legacy }}</small
+              >
+              <CategoryFields v-model="d.category" required />
+            </template>
+            <div v-else-if="t === 'supplier'" class="wide stack">
               <label v-if="!addingSupplier"
                 >Lieferant<select v-model="d.name" required>
                   <option value="" disabled>Lieferant auswählen</option>
@@ -434,15 +450,17 @@ function calc() {
               v-else
               :class="{
                 check: t === 'check',
-                wide: [
-                  'name',
-                  'savings',
-                  'vin',
-                  'prCodes',
-                  'note',
-                  'variants',
-                  'info',
-                ].includes(n),
+                wide:
+                  (k === 'tx' && n === 'amount') ||
+                  [
+                    'name',
+                    'savings',
+                    'vin',
+                    'prCodes',
+                    'note',
+                    'variants',
+                    'info',
+                  ].includes(n),
               }"
             >
               <span>{{ l }}{{ t === 'money' ? ' (€)' : '' }}</span>
@@ -489,11 +507,11 @@ function calc() {
                 v-model.number="d[n]"
               />
               <template v-else-if="n === 'parent'">
-                <input list="category-roots" v-model="d.parent" />
+                <input list="category-roots" required v-model="d.parent" />
                 <datalist id="category-roots">
                   <option
                     v-for="root in new Set(
-                      records.categories.map((c) => c.parent || c.name),
+                      activeCategories.map((c) => c.parent),
                     )"
                     :value="root"
                   />
