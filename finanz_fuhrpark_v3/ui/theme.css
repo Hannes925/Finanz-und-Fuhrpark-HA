@@ -578,3 +578,18 @@ progress {
 .shopping .row {
   padding: 12px 8px;
 }
+
+.shop-item {
+  padding: 10px;
+  display: grid;
+  gap: 6px;
+}
+.shopping .shop-item .row {
+  padding: 2px 0;
+}
+.shop-item select {
+  font-size: 0.9rem;
+}
+.shop-item > small {
+  color: #985207;
+}

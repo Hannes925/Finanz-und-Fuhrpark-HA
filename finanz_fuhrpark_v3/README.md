@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.1.7
+# Finanz und Fuhrpark 3.1.8
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.7. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.8. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -21,7 +21,11 @@ Unter **Finanzen → Einstellungen** stehen Kategorien, Unterkategorien, Sicheru
 
 Bei jedem Ersatzteil erscheint der niedrigste positive Stückpreis aus den gespeicherten Bestellpositionen mit Lieferant und Datum. Bei gleichem Preis hat der jüngere Einkauf Vorrang. Beim direkten Einkauf werden diese Angaben vorgeschlagen. Die Preise stammen aus der eigenen Historie. Rabatte auf die gesamte Bestellung und Versand sind im Stückpreisvergleich nicht enthalten.
 
-Die Einkaufsliste gruppiert fehlende Mengen bis zum Mindestbestand nach dem vorgeschlagenen Lieferanten. Beträge in **Versandkosten** werden einmal pro Gruppe addiert. **Versandkosten speichern** hinterlegt den Wert für spätere Einkäufe. Ungespeicherte Eingaben gelten für die aktuelle Ansicht und den daraus erstellten Entwurf. Die Versandkosten ändern die Lieferantenzuordnung nicht. Teile ohne positiven Einkaufspreis stehen separat und sind in der Summe nicht enthalten.
+Die Einkaufsliste schlägt zunächst den günstigsten bekannten Lieferanten für jedes Teil vor. Über **Lieferant** lässt sich auch ein teurerer Anbieter aus den vorhandenen Bestellungen auswählen. Der angezeigte Stückpreis ist der niedrigste bisherige Preis beim jeweiligen Lieferanten. Fehlt ein Preis, bitte den Stückpreis eingeben. Die Auswahl **Automatisch** stellt den günstigsten Vorschlag wieder her.
+
+Beim Wechsel wird das Teil sofort der neuen Gruppe zugeordnet. Leere Gruppen und ihre Versandkosten entfallen. Auswahl und eingegebene Stückpreise bleiben während der aktuellen Sitzung bis zum Erreichen des Mindestbestands erhalten. Beim Sperren der gesamten App werden sie zurückgesetzt.
+
+Beträge in **Versandkosten** werden einmal pro Gruppe addiert. **Versandkosten speichern** hinterlegt den Wert für spätere Einkäufe. Ungespeicherte Eingaben gelten für die aktuelle Ansicht und den daraus erstellten Entwurf. Die Versandkosten ändern die Lieferantenzuordnung nicht. Teile ohne positiven Einkaufspreis stehen separat und sind in der Summe nicht enthalten.
 
 **Bestellung vorbereiten** öffnet die Positionen zum Prüfen. Erst **Speichern** bucht den Wareneingang. Die gespeicherten Versandkosten sind in der verschlüsselten Sicherung enthalten. Ältere 3.1-Sicherungen lassen sich weiterhin einlesen.
 

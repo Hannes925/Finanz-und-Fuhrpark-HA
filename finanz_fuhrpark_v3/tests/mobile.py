@@ -219,8 +219,8 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         assert "Testhandel" in p.locator(".row").filter(has_text="Q777").inner_text()
         click("Einkaufsliste")
         shop=p.locator(".shopping")
-        auto=shop.filter(has_text="AUTODOC")
-        test=shop.filter(has_text="Testhandel")
+        auto=shop.filter(has=p.get_by_role("heading",name="AUTODOC",exact=True))
+        test=shop.filter(has=p.get_by_role("heading",name="Testhandel",exact=True))
         assert auto.locator(".row").count()==2
         assert test.locator(".row").count()==1
         assert "26,46" in auto.inner_text() and "4,88" in test.inner_text()
@@ -229,6 +229,29 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         assert auto.get_by_text("Bestellung vorbereiten").is_disabled()
         fee.fill("5,90")
         test.locator("input").fill("3,00")
+        assert "40,24" in p.locator(".hero").inner_text()
+        dealer=p.get_by_role("combobox",name="Lieferant für DEMO-0",exact=False)
+        dealer.select_option(value="motointegrator")
+        other=shop.filter(has=p.get_by_role("heading",name="Motointegrator",exact=True))
+        assert other.locator(".row").count()==1 and auto.locator(".row").count()==1
+        assert "42,04" in p.locator(".hero").inner_text()
+        other.get_by_text("Bestellung vorbereiten").click()
+        assert supplier.input_value()=="Motointegrator"
+        assert p.get_by_label("Einzelpreis (€)",exact=True).input_value()=="7,20"
+        assert maker.input_value()=="Nordteile"
+        click("Abbrechen")
+        dealer.select_option(value="")
+        assert not other.count() and "40,24" in p.locator(".hero").inner_text()
+        q=p.get_by_role("combobox",name="Lieferant für Q777",exact=False)
+        q.select_option(value="autodoc")
+        assert not test.count() and auto.get_by_text("Bestellung vorbereiten").is_disabled()
+        auto.get_by_label("Stückpreis (€)",exact=True).fill("2,80")
+        assert "37,96" in p.locator(".hero").inner_text()
+        auto.get_by_text("Bestellung vorbereiten").click()
+        assert supplier.input_value()=="AUTODOC"
+        assert "37,96" in p.inner_text(".sheet")
+        click("Abbrechen")
+        q.select_option(value="")
         assert "40,24" in p.locator(".hero").inner_text()
         auto.get_by_text("Versandkosten speichern").click()
         p.get_by_role("alert").filter(has_text="Gespeichert").wait_for()

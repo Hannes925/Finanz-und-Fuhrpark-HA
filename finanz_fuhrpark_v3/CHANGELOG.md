@@ -1,3 +1,9 @@
+# 3.1.8
+
+- Lieferant je Artikel in der Einkaufsliste frei aus bisherigen Lieferanten wählen. „Automatisch“ stellt die günstigste Auswahl wieder her.
+- Fehlende Stückpreise eingeben. Warenwert und Versandkosten werden nach jedem Wechsel neu berechnet.
+- Lieferant, Menge und Preis der gewählten Gruppe in die Bestellung übernehmen.
+
 # 3.1.7
 
 - Günstigsten bisherigen Einkauf pro Ersatzteil mit Datum anzeigen und für neue Einkäufe vorschlagen.

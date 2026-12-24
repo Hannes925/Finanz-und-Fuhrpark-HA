@@ -118,19 +118,22 @@ export type Offer = {
   maker: string;
   number: string;
 };
-export const cheapest = computed(() => {
-  const offers = new Map<string, Offer>();
+export const partOffers = computed(() => {
+  const offers = new Map<string, Map<string, Offer>>();
   for (const o of records.orders) {
     for (const x of o.items) {
       if (!x.part || x.price <= 0) continue;
-      const old = offers.get(x.part);
+      const bySupplier = offers.get(x.part) ?? new Map<string, Offer>();
+      offers.set(x.part, bySupplier);
+      const key = supplierKey(o.name);
+      const old = bySupplier.get(key);
       if (
         !old ||
         x.price < old.price ||
         (x.price === old.price &&
           (o.date > old.date || (o.date === old.date && o.name < old.dealer)))
       ) {
-        offers.set(x.part, {
+        bySupplier.set(key, {
           dealer: o.name,
           date: o.date,
           price: x.price,
@@ -142,6 +145,33 @@ export const cheapest = computed(() => {
   }
   return offers;
 });
+export const cheapest = computed(() => {
+  const best = new Map<string, Offer>();
+  for (const [id, bySupplier] of partOffers.value) {
+    const sorted = [...bySupplier.values()].sort(
+      (a, b) =>
+        a.price - b.price ||
+        b.date.localeCompare(a.date) ||
+        a.dealer.localeCompare(b.dealer, 'de'),
+    );
+    best.set(id, sorted[0]);
+  }
+  return best;
+});
+export const shoppingChoices = shallowReactive(new Map<string, string>());
+export const quotedPrices = shallowReactive(new Map<string, string>());
+watch(
+  () => records.parts,
+  (parts) => {
+    const pending = new Set(
+      parts.filter((p) => p.stock < p.minimum).map((p) => p.id),
+    );
+    for (const id of shoppingChoices.keys())
+      if (!pending.has(id)) shoppingChoices.delete(id);
+    for (const key of quotedPrices.keys())
+      if (!pending.has(key.split(':')[0])) quotedPrices.delete(key);
+  },
+);
 export function recommendation(id: string) {
   const a = cheapest.value.get(id);
   return a
@@ -195,6 +225,8 @@ export function clear(all = false) {
   unlocked.value = false;
   for (const k of all ? [...fleet, ...finance] : finance) records[k] = [];
   if (all) {
+    shoppingChoices.clear();
+    quotedPrices.clear();
     token = '';
     logged.value = false;
     selected.value = '';
