@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.1.2
+# Finanz und Fuhrpark 3.1.3
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.2. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.3. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -23,7 +23,8 @@ Unter Fuhrpark → Bestellungen → Import und Vorlagen gibt es CSV und Excel. P
 ## Bedienung
 
 - Die Werkstatt öffnet sich ohne Finanzdaten. Finanzen benötigt die PIN. Vor der Weitergabe des Gerätes **Finanzen sperren** oder **Sperren** wählen. Nur über HTTPS und Home Assistant Ingress verwenden.
-- Unter Konten das Startdatum und den Anfangssaldo festlegen oder mit einem bekannten Tagesendsaldo berechnen. Alle Buchungen ab Startdatum bis einschließlich Stichtag müssen vollständig sein. Der Import verändert diese Felder nicht. Neues leeres Girokonto ab 01.01.2017 mit 0 Euro.
+- Unter **Finanzen → Konten** ein Konto öffnen. **Neue Buchungen importieren** öffnet die Vorlagen und den Import für dieses Konto. **Alle Buchungen** in der Kontenliste ermöglicht die kontoübergreifende Suche.
+- In den **Kontoeinstellungen** das Startdatum und den Anfangssaldo festlegen oder mit einem bekannten Tagesendsaldo berechnen. Alle Buchungen ab Startdatum bis einschließlich Stichtag müssen vollständig sein. Der Import verändert diese Felder nicht. Neues leeres Girokonto ab 01.01.2017 mit 0 Euro.
 - CSV- und Excel-Vorlagen gibt es in Buchungen, Tanken und Ersatzteile. Negative Beträge sind Ausgaben. Bank-IDs ermöglichen die Erkennung von Wiederholungen. Ohne Bank-ID werden Buchungen bei erneutem Import doppelt angelegt. Mehrfachzuordnung gilt für alle gefilterten Treffer außer Umbuchungen.
 - Im Abgleich werden Zahlungen mit passendem Betrag und Datum vorgeschlagen. Automatische Sammelzuordnung erst nach Bestätigung. Versicherungen manuell dem Kennzeichen zuordnen. Beiträge werden unter Finanzen gleichmäßig zwischen den aktuell aktivierten Fahrzeugen geteilt. Die Werkstattstatistik enthält keine Versicherungen.
 - Bestellungen buchen Katalogteile direkt ins Lager. Freie Positionen für andere Personen bleiben in der Bestellung. Eine Wartung verbraucht Teile und ergänzt die Fahrzeugzuordnung. Unter Mindestbestand erscheint ein Einkaufsbedarf mit dem günstigsten erfassten Stückpreis.

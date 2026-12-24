@@ -492,4 +492,26 @@ progress {
     font-size: 0.9rem;
   }
 }
-.toast:not(.bad){pointer-events:none}.sheet{grid-auto-rows:max-content}.toast{top:auto;bottom:115px}
+.toast:not(.bad) {
+  pointer-events: none;
+}
+.sheet {
+  grid-auto-rows: max-content;
+}
+.toast {
+  top: auto;
+  bottom: 115px;
+}
+
+.account-actions button {
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+@media (max-width: 520px) {
+  .account-actions button {
+    flex-direction: column;
+    padding: 9px 3px;
+    font-size: 0.81rem;
+    gap: 4px;
+  }
+}

@@ -11,9 +11,12 @@ import {
   records,
   selected,
 } from './model';
-const props = defineProps<{ kind: string }>();
+const props = defineProps<{ kind: string; accountId?: string }>();
+const emit = defineEmits<{ imported: [] }>();
 const target = ref(
-  props.kind === 'tx' ? records.accounts[0]?.id : selected.value,
+  props.kind === 'tx'
+    ? props.accountId || records.accounts[0]?.id
+    : selected.value,
 );
 const file = ref<File>();
 function template(format: string) {
@@ -65,7 +68,11 @@ function apply() {
     }
     if (
       !confirm(
-        'Datei übernehmen? Vorher eine Sicherung erstellen. Buchungen ohne Bank-ID können doppelt importiert werden.',
+        props.kind === 'tx'
+          ? 'Buchungen in „' +
+              records.accounts.find((a) => a.id === target.value)?.name +
+              '“ importieren? Vorher sichern. Ohne Bank-ID können Buchungen doppelt importiert werden.'
+          : 'Datei übernehmen? Vorher eine Sicherung erstellen.',
       )
     )
       return;
@@ -75,13 +82,17 @@ function apply() {
       target: target.value,
     });
     await load(props.kind === 'tx' ? ['categories', 'tx'] : [props.kind]);
+    emit('imported');
     message.value = r.added + ' übernommen, ' + r.skipped + ' übersprungen';
   });
 }
 </script>
 <template>
-  <details class="card">
-    <summary>Import und Vorlagen</summary>
+  <component :is="accountId ? 'section' : 'details'" class="card">
+    <summary v-if="!accountId">Import und Vorlagen</summary>
+    <h3 v-else>
+      Import für {{ records.accounts.find((a) => a.id === accountId)?.name }}
+    </h3>
     <div class="stack">
       <div class="bar">
         <button @click="template('csv')">CSV-Vorlage</button
@@ -95,7 +106,7 @@ function apply() {
         Fahrzeugnamen mit Semikolon trennen. Bestehende OEM-Nummern werden
         übersprungen. Stücklisten werden als Text übernommen.
       </p>
-      <label v-if="kind === 'fuel' || kind === 'tx'"
+      <label v-if="kind === 'fuel' || (kind === 'tx' && !accountId)"
         >{{ kind === 'fuel' ? 'Fahrzeug' : 'Zielkonto'
         }}<select v-model="target">
           <option
@@ -112,10 +123,9 @@ function apply() {
       </p>
       <p v-if="kind === 'orders'">
         Für Lagerartikel die OEM-Nummer oder Hersteller und Artikelnummer
-        angeben. Neue Artikel brauchen zusätzlich eine Bezeichnung.
-        Fahrzeug für Lagerware leer lassen. „Für wen“ ist nur für
-        Mitbestellungen ohne Lagerzugang. Vorhandene Bestellungen werden
-        übersprungen.
+        angeben. Neue Artikel brauchen zusätzlich eine Bezeichnung. Fahrzeug für
+        Lagerware leer lassen. „Für wen“ ist nur für Mitbestellungen ohne
+        Lagerzugang. Vorhandene Bestellungen werden übersprungen.
       </p>
       <input
         aria-label="Importdatei"
@@ -127,5 +137,5 @@ function apply() {
         {{ kind === 'orders' ? 'Vorschau prüfen' : 'Importieren' }}
       </button>
     </div>
-  </details>
+  </component>
 </template>

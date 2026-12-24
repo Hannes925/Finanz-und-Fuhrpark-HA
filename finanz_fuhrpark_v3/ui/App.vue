@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, watch } from 'vue';
 import {
   CarFront,
   Wallet,
@@ -51,14 +51,7 @@ const fleetTabs = [
   'plates',
   'stats',
 ];
-const financeTabs = [
-  'home',
-  'tx',
-  'accounts',
-  'categories',
-  'matches',
-  'settings',
-];
+const financeTabs = ['home', 'accounts', 'categories', 'matches', 'settings'];
 let active = Date.now();
 function scrub() {
   pw.value = again.value = pin.value = confirmPin.value = backupPW.value = '';
@@ -149,6 +142,15 @@ function garage() {
     }
   });
 }
+const accountId = ref('');
+function openAccount(id = '') {
+  if (busy.value || !unlocked.value) return;
+  accountId.value = id;
+  go('tx');
+}
+watch(section, (k) => {
+  if (k !== 'tx') accountId.value = '';
+});
 function go(k: string) {
   if (!busy.value) {
     section.value = k;
@@ -185,7 +187,10 @@ function go(k: string) {
             <option value="restore">3.1-Sicherung</option>
           </select></label
         >
-        <p v-if="mode === 'demo'" class="negative">Testdaten werden dauerhaft gespeichert. Für eigene Buchungen ein leeres Konto wählen.</p>
+        <p v-if="mode === 'demo'" class="negative">
+          Testdaten werden dauerhaft gespeichert. Für eigene Buchungen ein
+          leeres Konto wählen.
+        </p>
         <template v-if="mode === 'restore'"
           ><input
             required
@@ -265,7 +270,9 @@ function go(k: string) {
       <nav>
         <button
           v-for="k in unlocked ? financeTabs : fleetTabs"
-          :class="{ current: section === k }"
+          :class="{
+            current: section === k || (section === 'tx' && k === 'accounts'),
+          }"
           @click="go(k)"
         >
           {{ label[k] }}
@@ -288,13 +295,21 @@ function go(k: string) {
         </select>
       </header>
       <Home
+        @open-account="openAccount"
         v-if="['home', 'stats', 'shop'].includes(section)"
         :key="String(unlocked) + section"
       />
       <Match v-else-if="section === 'matches'" /><Settings
         v-else-if="section === 'settings'"
       />
-      <Registry v-else :key="section" :kind="section" />
+      <Registry
+        v-else
+        :key="section + accountId"
+        :kind="section"
+        :account-id="accountId"
+        @open-account="openAccount"
+        @back="go('accounts')"
+      />
     </section>
   </div>
   <div class="overlay" v-if="ask">

@@ -1,3 +1,9 @@
+# 3.1.3
+
+- Ein Tipp auf ein Konto öffnet seine Buchungen. Der eigene Reiter Buchungen entfällt.
+- Import und Kontoeinstellungen stehen direkt beim Kontostand. Die Kontoauswahl bleibt beim Zurücksetzen der Filter erhalten.
+- Unter Konten bleibt die gemeinsame Ansicht „Alle Buchungen“ verfügbar.
+
 # 3.1.2
 
 - Beim Bestellimport müssen Lagerartikel über eine OEM-Nummer oder Hersteller und Artikelnummer identifizierbar sein. Die Prüfung läuft in Vorschau und Import.

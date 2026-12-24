@@ -129,10 +129,48 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         p.fill(".overlay input", "4321")
         click("Entsperren")
         p.wait_for_selector(".hero")
-        for tab in ["Konten", "Kategorien", "Abgleich", "Sicherung", "Buchungen"]:
+        for tab in ["Kategorien", "Abgleich", "Sicherung", "Konten"]:
             click(tab)
             check()
+        assert not p.locator("nav").get_by_text("Buchungen", exact=True).count()
+        p.locator(".row").filter(has_text="Rücklage · Demo").click()
+        p.locator(".hero").filter(has_text="Rücklage · Demo").wait_for()
+        assert not p.locator(".row").count()
+        buttons = p.locator(".account-actions button")
+        left, right = [b.bounding_box() for b in buttons.all()]
+        assert left["y"] == right["y"] and left["x"] < right["x"]
+        check()
+        click("Neue Buchungen importieren")
+        p.get_by_text("Import für Rücklage · Demo", exact=True).wait_for()
+        assert not p.locator("section.card select").count()
+        from datetime import date
+        p.set_input_files("input[type=file]", dict(
+            name="konto.csv", mimeType="text/csv",
+            buffer=f"ID;Datum;Buchungstext;Betrag\nzz;{date.today()};Nur Ruecklage;12,34".encode(),
+        ))
+        p.once("dialog", lambda d: d.accept())
+        click("Importieren")
+        p.get_by_text("Nur Ruecklage", exact=True).wait_for()
+        click("Filter")
+        click("Zurücksetzen")
+        assert p.locator(".row").count() == 1
+        click("Kontoeinstellungen")
+        p.locator(".sheet input").nth(2).fill("100,00")
+        click("Speichern")
+        p.locator(".sheet").wait_for(state="detached")
+        p.locator(".hero").filter(has_text="112,34").wait_for()
+        click("Zurück zu Konten")
+        p.locator(".row").filter(has_text="Giro · Demo").click()
+        p.get_by_text("Gehalt · Demo", exact=True).wait_for()
+        assert "Nur Ruecklage" not in p.inner_text("body")
+        click("Konten")
+        click("Alle Buchungen")
+        p.get_by_text("Gehalt · Demo", exact=True).wait_for()
+        p.get_by_text("Nur Ruecklage", exact=True).wait_for()
+        click("Übersicht")
+        p.locator(".rail button").filter(has_text="Rücklage").click()
         click("Buchung")
+        assert "Rücklage" in p.locator(".sheet select").first.locator("option:checked").inner_text()
         p.get_by_label("Buchungstext", exact=True).fill("Mobile test")
         p.get_by_label("Betrag mit Vorzeichen", exact=False).fill("-12,38")
         click("Speichern")

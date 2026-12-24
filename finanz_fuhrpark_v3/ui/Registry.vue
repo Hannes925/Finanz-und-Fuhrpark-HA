@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { Plus, Search, SlidersHorizontal, ChevronRight } from '@lucide/vue';
+import {
+  ArrowLeft,
+  Upload,
+  Settings,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  ChevronRight,
+} from '@lucide/vue';
 import {
   records,
   selected,
@@ -29,7 +37,16 @@ import {
 } from './model';
 import Editor from './Editor.vue';
 import Importer from './Importer.vue';
-const props = defineProps<{ kind: string }>();
+const props = defineProps<{ kind: string; accountId?: string }>();
+const emit = defineEmits<{ openAccount: [id?: string]; back: [] }>();
+const scope = computed(() =>
+  props.accountId ? find('accounts', props.accountId) : undefined,
+);
+const importing = ref(false);
+watch(scope, (x) => {
+  if (props.accountId && !x) emit('back');
+});
+
 const k = props.kind;
 const editor = ref(''),
   item = ref<Row>(),
@@ -72,7 +89,9 @@ const list = computed(() =>
         (!bounds.value ||
           x.amount < bounds.value[0] ||
           x.amount > bounds.value[1] ||
-          (account.value && x.account !== account.value) ||
+          (props.accountId
+            ? x.account !== props.accountId
+            : account.value && x.account !== account.value) ||
           (category.value && x.category !== category.value))
       )
         return false;
@@ -189,15 +208,63 @@ function bulk() {
 }
 </script>
 <template>
+  <template v-if="k === 'tx'">
+    <div class="line">
+      <button @click="emit('back')" :disabled="busy">
+        <ArrowLeft /> Zurück zu Konten
+      </button>
+    </div>
+    <div v-if="scope" class="hero">
+      <small>{{ scope.name }}</small>
+      <h1>
+        {{
+          euro(scope.start > today() ? 0 : scope.opening + net(scope, today()))
+        }}
+      </h1>
+      <small
+        >Kontostand heute · Anfangssaldo {{ euro(scope.opening) }} ab
+        {{ date(scope.start) }}</small
+      >
+    </div>
+    <div v-if="scope" class="grid account-actions">
+      <button
+        class="primary"
+        :aria-expanded="importing"
+        @click="importing = !importing"
+        :disabled="busy"
+      >
+        <Upload />Neue Buchungen importieren
+      </button>
+      <button @click="edit(scope, 'accounts')" :disabled="busy">
+        <Settings />Kontoeinstellungen
+      </button>
+    </div>
+    <Importer
+      v-if="scope && importing"
+      kind="tx"
+      :account-id="scope.id"
+      @imported="
+        reset();
+        importing = false;
+      "
+    />
+  </template>
   <div class="line">
-    <h1>{{ label[k] }}</h1>
+    <h1 v-if="k !== 'tx'">{{ label[k] }}</h1>
+    <h2 v-else>{{ scope ? 'Buchungen' : 'Alle Buchungen' }}</h2>
     <button class="primary" @click="edit()"><Plus />{{ singular[k] }}</button>
   </div>
   <div class="bar" v-if="k === 'tx'">
     <button @click="edit(undefined, 'transfer')">Umbuchung</button
     ><button @click="extra = !extra"><SlidersHorizontal />Filter</button>
   </div>
-  <Importer v-if="['tx', 'fuel', 'parts', 'orders'].includes(k)" :kind="k" />
+  <button v-if="k === 'accounts'" @click="emit('openAccount')">
+    Alle Buchungen <ChevronRight />
+  </button>
+  <Importer
+    v-if="!accountId && ['tx', 'fuel', 'parts', 'orders'].includes(k)"
+    :kind="k"
+  />
   <div class="search">
     <Search /><input placeholder="Suchen …" v-model="query" /><button
       v-if="query"
@@ -211,7 +278,7 @@ function bulk() {
     Teile</label
   >
   <div v-if="extra" class="grid card">
-    <label
+    <label v-if="!accountId"
       >Konto<select v-model="account">
         <option value="">Alle</option>
         <option v-for="a in records.accounts" :value="a.id">
@@ -252,7 +319,10 @@ function bulk() {
   >
   <div class="list">
     <section v-for="x in list.slice(0, limit)" :key="x.id">
-      <button class="row" @click="edit(x)">
+      <button
+        class="row"
+        @click="k === 'accounts' ? emit('openAccount', x.id) : edit(x)"
+      >
         <span
           ><strong>{{
             k === 'fuel'
@@ -282,5 +352,11 @@ function bulk() {
   <button v-if="list.length > limit" @click="limit += 100">
     Weitere anzeigen
   </button>
-  <Editor v-if="editor" :kind="editor" :item="item" @close="editor = ''" />
+  <Editor
+    v-if="editor"
+    :kind="editor"
+    :account-id="accountId"
+    :item="item"
+    @close="editor = ''"
+  />
 </template>

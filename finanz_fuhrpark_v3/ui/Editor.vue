@@ -22,7 +22,7 @@ import {
   cost,
 } from './model';
 import { X, Plus, Trash2 } from '@lucide/vue';
-const props = defineProps<{ kind: string; item?: Row }>();
+const props = defineProps<{ kind: string; item?: Row; accountId?: string }>();
 const emit = defineEmits<{ close: [] }>();
 const fields: Record<string, string[]> = {
   cars: [
@@ -104,7 +104,7 @@ const price = (n: number) => (n / 100).toFixed(2).replace('.', ',');
 const init: Row = {
   date: today(),
   start: today(),
-  account: records.accounts[0]?.id,
+  account: props.accountId || records.accounts[0]?.id,
   car: selected.value,
   unit: 'Stk.',
   type: 'Wartung',
@@ -263,7 +263,11 @@ function calc() {
           >
             <span>{{ l }}{{ t === 'money' ? ' (€)' : '' }}</span>
             <input v-if="t === 'check'" type="checkbox" v-model="d[n]" />
-            <select v-else-if="records[t]" v-model="d[n]">
+            <select
+              v-else-if="records[t]"
+              :disabled="!!accountId && n === 'account' && !item"
+              v-model="d[n]"
+            >
               <option value="">Auswählen</option>
               <option v-for="x in records[t]" :value="x.id">
                 {{ title(t, x) }}

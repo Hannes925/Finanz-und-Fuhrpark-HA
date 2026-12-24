@@ -30,6 +30,7 @@ import {
   find,
 } from './model';
 import Editor from './Editor.vue';
+const emit = defineEmits<{ openAccount: [id: string] }>();
 const edit = ref(''),
   year = ref(''),
   show = ref('running');
@@ -153,7 +154,7 @@ function suggest(p: Row) {
       </div>
     </div>
     <div class="rail">
-      <button v-for="a in records.accounts" @click="section = 'accounts'">
+      <button v-for="a in records.accounts" @click="emit('openAccount', a.id)">
         {{ a.name
         }}<b>{{ euro(a.start > today() ? 0 : a.opening + net(a, today())) }}</b>
       </button>
