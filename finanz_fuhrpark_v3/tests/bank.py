@@ -190,3 +190,20 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     result=api("import",kind="categories",preview=True,file=base64.b64encode(csv.encode()).decode())
     assert result["changes"]==[dict(row=2,parent="Wohnung",name="Miete")]
     print("PASS category catalog, template, selection, deduplication, rollback, rename")
+    old_tx = get("tx")
+    cats = get("categories")
+    children = [c for c in cats if c["parent"]=="Mobilität"]
+    edit = dict(original="Mobilität",parent="Mobil",versions={c["id"]:c["rev"] for c in children},
+                items=[dict(name="Neu",approved=True)],deleted=[c["id"] for c in children])
+    api("category-save",400,**edit)
+    assert get("categories")==cats
+    edit.update(deleted=[],items=[dict(c,name="Test "+c["name"]) for c in children]+edit["items"])
+    api("category-save",**edit)
+    api("category-save",409,**edit)
+    assert get("tx")==old_tx
+    group=[c for c in get("categories") if c["parent"]=="Mobil"]
+    assert len(group)==len(children)+1
+    api("category-save",original="Mobil",parent="Mobil",versions={c["id"]:c["rev"] for c in group},
+        items=[c for c in group if c["name"]!="Neu"],deleted=[c["id"] for c in group if c["name"]=="Neu"])
+    assert get("tx")==old_tx and len(get("categories"))==len(cats)
+    print("PASS grouped save, deletion protection, revisions and rollback")

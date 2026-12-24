@@ -1,3 +1,9 @@
+# 3.1.13
+
+- Überhöhte Zeilen auf dem Handy behoben. Kompakte Tabelle mit Aktionsmenü je Hauptkategorie.
+- Gemeinsames Formular für Hauptkategorie und Unterkategorien mit acht Zeilen je Seite, Freigaben und geschütztem Löschen.
+- Änderungen zusammen speichern oder verwerfen. Vorhandene Buchungsverknüpfungen bleiben beim Umbenennen erhalten.
+
 # 3.1.12
 
 - Aufklappbare Hauptkategorien mit Suche, Buchungsanzahl, Umbenennen und gemeinsamer Freigabe.

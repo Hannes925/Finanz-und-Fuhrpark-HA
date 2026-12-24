@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import { ChevronDown, ChevronRight, Plus, Upload } from '@lucide/vue';
+import { EllipsisVertical, Plus, Upload } from '@lucide/vue';
 import {
   records,
   catKey,
@@ -11,9 +11,9 @@ import {
   load,
   busy,
   message,
-  save,
   type Row,
 } from './model';
+import CategoryDialog from './CategoryDialog.vue';
 import Editor from './Editor.vue';
 import { onBack } from './back';
 const query = ref(''),
@@ -37,6 +37,12 @@ const groups = computed(() => {
     a.parent.localeCompare(b.parent, 'de'),
   );
 });
+type Group = (typeof groups.value)[number];
+const dialog = ref<Group>();
+function open(g?: Group) {
+  expanded.value = '';
+  dialog.value = g || { key: '', parent: '', items: [] };
+}
 const needle = computed(() => catKey(query.value));
 const visible = computed(() =>
   groups.value.filter(
@@ -55,26 +61,15 @@ const counts = computed(() => {
   for (const t of records.tx) n.set(t.category, (n.get(t.category) || 0) + 1);
   return n;
 });
-function group(g: (typeof groups.value)[number], approved?: boolean) {
-  const rename =
-    approved === undefined
-      ? prompt('Neuer Name der Hauptkategorie', g.parent)?.trim()
-      : undefined;
-  if (approved === undefined && (!rename || rename === g.parent)) return;
+function group(g: Group, approved: boolean) {
   if (
     !confirm(
-      '„' +
-        g.parent +
-        '“ mit allen ' +
+      'Alle ' +
         g.items.length +
-        ' Unterkategorien ' +
-        (rename
-          ? 'in „' +
-            rename +
-            '“ umbenennen? Auch bisherige Buchungen zeigen den neuen Namen.'
-          : approved
-            ? 'freigeben?'
-            : 'sperren?'),
+        ' Unterkategorien von „' +
+        g.parent +
+        '“ ' +
+        (approved ? 'freigeben?' : 'sperren?'),
     )
   )
     return;
@@ -83,10 +78,9 @@ function group(g: (typeof groups.value)[number], approved?: boolean) {
       parent: g.parent,
       versions: Object.fromEntries(g.items.map((c) => [c.id, c.rev])),
       approved,
-      rename,
     });
     await load(['categories']);
-    expanded.value = catKey(rename || g.parent);
+    expanded.value = '';
   });
 }
 function template(format: string) {
@@ -156,7 +150,9 @@ function apply() {
   <div class="stack catalog">
     <h1>Kategorien</h1>
     <div class="bar">
-      <button class="primary" @click="edit = {}"><Plus />Hauptkategorie</button>
+      <button class="primary" @click="open()">
+        <Plus />Kategorie hinzufügen
+      </button>
       <button
         :disabled="busy"
         @click="importing ? reset() : (importing = true)"
@@ -232,67 +228,70 @@ function apply() {
       v-model="query"
       @input="expanded = ''"
     />
-    <small
-      >{{ visible.length }} von {{ groups.length }} Hauptkategorien · Zum
-      Bearbeiten auf eine Unterkategorie tippen.</small
-    >
-    <div class="list">
-      <section v-for="g in visible" :key="g.key">
-        <button
-          class="row"
-          :aria-expanded="expanded === g.key"
-          @click="expanded = expanded === g.key ? '' : g.key"
-        >
-          <span
-            ><strong>{{ g.parent }}</strong
-            ><small
-              >{{ g.items.filter((c) => c.approved).length }} von
-              {{ g.items.length }} freigegeben</small
-            ></span
-          ><ChevronDown v-if="expanded === g.key" /><ChevronRight v-else />
-        </button>
-        <div class="stack branch" v-if="expanded === g.key">
-          <div class="bar">
-            <button @click="edit = { parent: g.parent }">
-              <Plus />Unterkategorie</button
-            ><button @click="group(g)">Umbenennen</button>
-          </div>
-          <div v-for="c in g.items" :key="c.id" class="line child">
-            <button class="entry" @click="edit = { item: c }">
-              <strong>{{ c.name }}</strong
-              ><small
-                >{{ counts.get(c.id) || 0 }} Buchungen ·
-                {{ c.approved ? 'Aktiv' : 'Gesperrt' }}</small
+    <small>{{ visible.length }} von {{ groups.length }} Hauptkategorien</small>
+    <div class="catalog-table">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Aktiv / Gesamt</th>
+            <th>Aktionen</th>
+          </tr>
+        </thead>
+        <tbody v-for="g in visible" :key="g.key">
+          <tr>
+            <td>
+              <button class="group-link" @click="open(g)">
+                {{ g.parent }}
+              </button>
+            </td>
+            <td>
+              {{ g.items.filter((c) => c.approved).length }} /
+              {{ g.items.length }}
+            </td>
+            <td>
+              <button
+                class="dots"
+                :aria-label="'Aktionen für ' + g.parent"
+                :aria-expanded="expanded === g.key"
+                @click="expanded = expanded === g.key ? '' : g.key"
               >
-            </button>
-            <button
-              :disabled="busy"
-              @click="
-                run(() => save('categories', { ...c, approved: !c.approved }))
-              "
-            >
-              {{ c.approved ? 'Sperren' : 'Freigeben' }}
-            </button>
-          </div>
-          <div class="bar" v-if="g.items.length > 1">
-            <button
-              v-if="g.items.some((c) => !c.approved)"
-              :disabled="busy"
-              @click="group(g, true)"
-            >
-              Alle freigeben
-            </button>
-            <button
-              v-if="g.items.some((c) => c.approved)"
-              :disabled="busy"
-              @click="group(g, false)"
-            >
-              Alle sperren
-            </button>
-          </div>
-        </div>
-      </section>
+                <EllipsisVertical />
+              </button>
+            </td>
+          </tr>
+          <tr v-if="expanded === g.key">
+            <td colspan="3">
+              <div class="bar menu">
+                <button @click="open(g)">Bearbeiten</button>
+                <button
+                  v-if="g.items.some((c) => !c.approved)"
+                  @click="group(g, true)"
+                  :disabled="busy"
+                >
+                  Alle freigeben
+                </button>
+                <button
+                  v-if="g.items.some((c) => c.approved)"
+                  @click="group(g, false)"
+                  :disabled="busy"
+                >
+                  Alle sperren
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-if="!visible.length">Keine passenden Hauptkategorien.</p>
     </div>
+    <CategoryDialog
+      v-if="dialog"
+      :parent="dialog.parent"
+      :items="dialog.items"
+      :counts="counts"
+      @close="dialog = undefined"
+    />
     <details v-if="legacy.length" class="card">
       <summary>Alte Einträge ohne Unterkategorie ({{ legacy.length }})</summary>
       <small
@@ -323,25 +322,64 @@ function apply() {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.branch {
-  padding: 12px;
-  background: #f2f8f6;
-  gap: 8px;
+.catalog-table {
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: white;
+  overflow: hidden;
 }
-.child {
-  border-bottom: 1px solid #d5e4df;
-  padding: 5px 0;
+table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 0.88rem;
 }
-.entry {
-  display: grid;
-  flex: 1;
-  min-width: 0;
+th {
+  font-weight: 600;
+  background: #edf5f3;
+  color: #355550;
+  font-size: 0.8rem;
+  padding: 11px 2px;
+}
+th:first-child {
   text-align: left;
+  padding-left: 12px;
+}
+th:nth-child(2) {
+  width: 32%;
+}
+th:last-child {
+  width: 72px;
+}
+td {
+  text-align: center;
+  border-top: 1px solid var(--edge);
+  padding: 2px 0;
+}
+.group-link,
+.dots {
+  color: var(--accent);
+  border: 0;
   background: transparent;
-  border: none;
-  justify-content: start;
-  padding: 5px;
+  min-height: 44px;
+}
+.group-link {
+  justify-content: flex-start;
+  text-align: left;
+  width: 100%;
+  padding: 8px 12px;
   overflow-wrap: anywhere;
+}
+.dots {
+  margin: auto;
+  padding: 8px 12px;
+}
+.menu {
+  padding: 8px;
+  background: #f2f8f6;
+}
+.catalog-table p {
+  padding: 12px;
 }
 .choices {
   max-height: 38dvh;

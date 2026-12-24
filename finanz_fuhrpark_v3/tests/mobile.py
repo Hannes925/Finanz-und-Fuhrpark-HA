@@ -311,19 +311,18 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         click("Einstellungen")
         click("Kategorien")
         p.get_by_role("heading",name="Kategorien").wait_for()
-        p.locator(".catalog .row").filter(has_text="Bank").click()
-        cat=p.locator(".branch")
-        cat.get_by_role("button",name="Sperren",exact=True).click()
-        cat.get_by_role("button",name="Freigeben",exact=True).click()
-        cat.get_by_role("button",name="Sperren",exact=True).wait_for()
-        cat.get_by_role("button",name="Unterkategorie",exact=True).click()
-        assert p.locator(".sheet").get_by_label("Hauptkategorie",exact=True).input_value()=="Bank"
-        p.locator(".sheet").get_by_label("Unterkategorie",exact=True).fill("Gebühren")
+        click("Bank")
+        cat=p.locator(".cat-dialog")
+        assert cat.get_by_label("Hauptkategorie",exact=True).input_value()=="Bank"
+        cat.get_by_label("Freigabe Zinsen").uncheck()
+        click("Unterkategorie hinzufügen")
+        cat.get_by_label("Unterkategorie 2",exact=True).fill("Gebühren")
         click("Speichern")
-        cat.get_by_text("Gebühren",exact=True).wait_for()
+        cat.wait_for(state="detached")
+        click("Aktionen für Bank")
         p.once("dialog",lambda d:d.accept())
         click("Alle sperren")
-        cat.get_by_role("button",name="Alle freigeben",exact=True).wait_for()
+        p.locator(".menu").wait_for(state="detached")
         click("Importieren")
         p.set_input_files("input[type=file]",dict(name="k.csv",mimeType="text/csv",
             buffer="Hauptkategorie;Unterkategorie\nBank;Zinsen\nBank;Zinsen\nBank;Bonus\nWohnen;Miete".encode()))
@@ -331,10 +330,27 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         p.locator(".choices input").last.uncheck()
         p.once("dialog",lambda d:d.accept())
         click("2 übernehmen")
-        cat.get_by_text("Bonus",exact=True).wait_for()
+        p.locator(".choices").wait_for(state="detached")
         assert not p.locator(".catalog").get_by_text("Wohnen",exact=True).count()
+        assert p.locator(".catalog-table tbody tr").first.bounding_box()["height"]<72
+        click("Bank")
+        assert cat.get_by_label("Unterkategorie 1",exact=True).input_value()=="Bonus"
+        for i in range(4,10):
+            click("Unterkategorie hinzufügen")
+            cat.get_by_label(f"Unterkategorie {i}",exact=True).fill("Gruppe "+str(i))
+        click("Vorherige Seite")
+        assert cat.locator(".option-row").count()==8
+        assert cat.locator(".option-row").first.bounding_box()["height"]<60
+        assert cat.evaluate("e=>e.scrollWidth<=e.clientWidth")
         check()
+        click("Nächste Seite")
+        assert cat.get_by_label("Unterkategorie 9",exact=True).input_value()=="Gruppe 9"
+        p.once("dialog",lambda d:d.accept())
+        click("Abbrechen")
+        click("Bank")
+        assert cat.locator(".option-row").count()==3
         back()
+        cat.wait_for(state="detached")
         back()
         click("Sicherung und Sicherheit")
         p.get_by_text("Sicherung herunterladen").wait_for()

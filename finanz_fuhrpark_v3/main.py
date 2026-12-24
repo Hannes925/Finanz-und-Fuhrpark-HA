@@ -26,7 +26,7 @@ async def lifespan(app):
                     v.lock.release()
 
     task = asyncio.create_task(cleanup())
-    print("Finanz und Fuhrpark V3.1.12 bereit", flush=True)
+    print("Finanz und Fuhrpark V3.1.13 bereit", flush=True)
     try:
         yield
     finally:
@@ -162,7 +162,7 @@ def api(action: str, body: dict, authorization: str = Header(default="")):
                 action
                 in (
                     "save",
-                    "bulk", "category-group",
+                    "bulk", "category-group", "category-save",
                     "match",
                     "delete",
                     "transfer",
@@ -188,6 +188,10 @@ def api(action: str, body: dict, authorization: str = Header(default="")):
                     return [l.one(db, s, ident, "parts") for ident in ids]
                 if action == "save":
                     return l.put(db, s, k, body["value"])
+                if action == "category-save":
+                    from category_catalog import save_group
+                    l.key(s, "categories")
+                    return save_group(db, s, body)
                 if action == "category-group":
                     from category_catalog import change_group
                     l.key(s, "categories")

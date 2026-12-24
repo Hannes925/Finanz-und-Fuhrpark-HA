@@ -86,3 +86,37 @@ def change_group(db, s, body):
             c["approved"] = body["approved"]
         put(db, s, "categories", c, True)
     return dict(updated=len(group))
+
+
+def save_group(db, s, body):
+    """Apply one form atomically, retaining references to renamed children."""
+    from ledger import remove
+    current = rows(db, s, "categories")
+    old = body["original"]
+    parent = body["parent"].strip()
+    check(parent, "Hauptkategorie angeben.")
+    group = {c["id"]: c for c in current if old and norm(c["parent"]) == norm(old)}
+    check((not old or group) and body["versions"] == {i: c["rev"] for i, c in group.items()},
+          "Gruppe wurde geändert. Bitte neu laden.", 409)
+    check(not any(norm(c["parent"]) == norm(parent) and c["id"] not in group for c in current),
+          "Hauptkategorie existiert bereits. Bitte dort bearbeiten.")
+    items, deleted = body["items"], body["deleted"]
+    check(isinstance(items, list) and isinstance(deleted, list) and (items or group),
+          "Mindestens eine Unterkategorie eingeben.")
+    ids = [v["id"] for v in items if v.get("id")] + deleted
+    check(len(ids) == len(group) and set(ids) == set(group), "Unterkategorien prüfen.")
+    seen = set()
+    for v in items:
+        name = v["name"].strip()
+        check(name and type(v["approved"]) is bool, "Unterkategorie prüfen.")
+        check(norm(name) not in seen, "Doppelte Unterkategorie: " + name)
+        seen.add(norm(name))
+        previous = group.get(v.get("id"), {})
+        data = dict(previous, parent=parent, name=name, approved=v["approved"])
+        if previous != data:
+            put(db, s, "categories", data, True)
+    for i in deleted:
+        check(not db.execute("SELECT 1 FROM edges WHERE dst=?", (i,)).fetchone(),
+              "Diese Unterkategorie hat Buchungen. Bitte sperren.")
+        remove(db, s, "categories", group[i])
+    return {"ok": True}

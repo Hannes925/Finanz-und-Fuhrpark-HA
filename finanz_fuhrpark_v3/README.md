@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.1.12
+# Finanz und Fuhrpark 3.1.13
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.12. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.13. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -51,7 +51,9 @@ Eine Bestellung antippen, um die Positionen zu öffnen. Bei einem Lagerartikel l
 
 ## Kategorien verwalten und importieren
 
-Unter **Finanzen → Einstellungen → Kategorien** eine Hauptkategorie aufklappen. Die Liste zeigt die zugehörigen Unterkategorien mit Anzahl der Buchungen und Freigabestatus. Über **+ Hauptkategorie** die erste Unterkategorie mit anlegen. Weitere Einträge direkt in der Gruppe ergänzen. Umbenennen ändert die Anzeige auch für bisherige Buchungen. Alte Einträge ohne Unterkategorie sind separat aufklappbar.
+Unter **Finanzen → Einstellungen → Kategorien** auf den Namen einer Hauptkategorie tippen. Die Tabelle zeigt die Anzahl aktiver und aller Unterkategorien. Über das Drei-Punkte-Menü die ganze Gruppe freigeben oder sperren. Über **Kategorie hinzufügen** eine neue Gruppe anlegen.
+
+Im Formular den Namen der Hauptkategorie und die zugehörigen Unterkategorien gemeinsam bearbeiten. Bei mehr als acht Zeilen blättern. Häkchen entfernen, um Einträge für neue Buchungen zu sperren. Unterkategorien mit Buchungen sind vor Löschung geschützt. Umbenennen wirkt auch auf die Anzeige früherer Buchungen. **Speichern** übernimmt alle Seiten zusammen. **Abbrechen** verwirft den Entwurf. Alte Einträge ohne Unterkategorie bleiben separat zugänglich.
 
 Über **Importieren** eine Excel- oder CSV-Vorlage herunterladen oder eine bestehende Datei mit den beiden Überschriften **Hauptkategorie** und **Unterkategorie** auswählen. Das aktive Tabellenblatt verwenden und beide Werte pro Zeile wiederholen. Weitere Spalten werden ignoriert. In der Vorschau sind neue und gesperrte Paare vorausgewählt. Unerwünschte Einträge abwählen, dann übernehmen und bestätigen. Bereits aktive Paare bleiben unverändert. Unvollständige Zeilen und mehrdeutige Zuordnungen werden mit Zeilennummer angezeigt und übersprungen. Dieser Import erzeugt keine Buchungen und löscht keine vorhandenen Kategorien.
 
