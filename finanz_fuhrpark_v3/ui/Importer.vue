@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import CategorySelection from './CategorySelection.vue';
 import CategoryFields from './CategoryFields.vue';
-import { activeCategories, euro, date, type Row, error } from './model';
+import { catKey, activeCategories, euro, date, type Row, error } from './model';
 import { computed, watch } from 'vue';
 import { onBack } from './back';
 import { ref } from 'vue';
@@ -28,7 +29,66 @@ const pending = ref<Row[]>([]),
   index = ref(0),
   choices = ref<Record<string, string>>({});
 const current = computed(() => pending.value[index.value]);
+const proposing = ref(false),
+  reviewed = ref(false),
+  suggestions = ref<Row[]>([]),
+  selection = ref<number[]>([]);
+const manualParent = ref(''),
+  manualSub = ref('');
+const approvals = computed(() => {
+  const chosen = new Set(selection.value);
+  return suggestions.value.filter((c) => chosen.has(c.row));
+});
+const extra = computed(() =>
+  approvals.value.map((c, i) => ({ ...c, id: 'draft:' + i })),
+);
+function append() {
+  const parent = manualParent.value.trim(),
+    name = manualSub.value.trim();
+  if (!parent || !name) return;
+  const matches = (c: Row) =>
+    catKey(c.parent) === catKey(parent) && catKey(c.name) === catKey(name);
+  let item = suggestions.value.find(matches);
+  if (!item) {
+    const old = records.categories.filter((c) => c.parent && matches(c));
+    if (old.length > 1 || old[0]?.approved) {
+      error.value =
+        'Bereits vorhanden. Bitte in der Einzelprüfung auswählen oder unter Einstellungen prüfen.';
+      return;
+    }
+    item = {
+      parent,
+      name,
+      row: -(suggestions.value.length + 1),
+      id: old[0]?.id,
+      rev: old[0]?.rev,
+    };
+    suggestions.value.push(item);
+  }
+  if (!selection.value.includes(item.row)) selection.value.push(item.row);
+  manualParent.value = manualSub.value = error.value = '';
+}
+function revise() {
+  if (
+    Object.keys(choices.value).length &&
+    !confirm('Einzelzuordnungen zurücksetzen?')
+  )
+    return;
+  proposing.value = true;
+  reviewed.value = true;
+  choices.value = {};
+}
+function proceed() {
+  reviewed.value = true;
+  choices.value = {};
+  apply();
+}
 function reset() {
+  proposing.value = reviewed.value = false;
+  suggestions.value = [];
+  selection.value = [];
+  manualParent.value = manualSub.value = '';
+
   pending.value = [];
   choices.value = {};
   index.value = 0;
@@ -43,6 +103,10 @@ function cancel() {
     reset();
 }
 onBack(() => {
+  if (proposing.value) {
+    cancel();
+    return true;
+  }
   if (!current.value) return false;
   if (!busy.value && index.value) index.value--;
   else cancel();
@@ -116,10 +180,22 @@ function apply() {
       target: target.value,
       repair: repair.value,
       assignments: choices.value,
+      approvals: approvals.value,
     };
     if (props.kind === 'tx') {
       const preview = await call('import', { ...input, preview: true });
+      if (
+        !reviewed.value &&
+        preview.issues.length &&
+        (preview.suggestions.length || !activeCategories.value.length)
+      ) {
+        suggestions.value = preview.suggestions;
+        selection.value = [];
+        proposing.value = true;
+        return;
+      }
       if (preview.issues.length) {
+        proposing.value = false;
         pending.value = preview.issues;
         index.value = 0;
         lastActive = Date.now();
@@ -151,6 +227,9 @@ function apply() {
           ' Korrekturen · ' +
           preview.skipped +
           ' übersprungen',
+        approvals.value.length
+          ? approvals.value.length + ' Unterkategorien anlegen oder freigeben'
+          : '',
         Object.keys(choices.value).length + ' einzeln zugeordnet',
         preview.transfers
           ? preview.transfers +
@@ -191,7 +270,7 @@ function apply() {
       </div>
       <template v-if="kind === 'tx'">
         <label
-          >Importmodus<select v-model="repair">
+          >Importmodus<select :disabled="busy" v-model="repair">
             <option :value="false">Neue Buchungen importieren</option>
             <option :value="true">Bestehende Buchungen korrigieren</option>
           </select></label
@@ -203,12 +282,9 @@ function apply() {
         </p>
         <p>
           Hauptkategorie, Unterkategorie und Verwendungszweck in getrennten
-          Spalten angeben. Nur freigegebene Paare werden übernommen. Fehlende
-          oder abweichende Angaben prüfst du einzeln vor dem Speichern.
-        </p>
-        <p v-if="!activeCategories.length">
-          Zuerst unter Finanzen → Einstellungen → Kategorien mindestens ein Paar
-          freigeben.
+          Spalten angeben. Bekannte Kategorien werden erkannt. Neue
+          Unterkategorien kannst du vor dem Import gesammelt freigeben. Offene
+          Buchungen prüfst du einzeln.
         </p>
         <p>
           Für „Sparen / Sparen“ das Ziel in den Kontoeinstellungen festlegen.
@@ -242,21 +318,78 @@ function apply() {
       </p>
       <input
         aria-label="Importdatei"
+        :disabled="busy"
         type="file"
         accept=".xlsx,.csv"
         @change="file = ($event.target as HTMLInputElement).files?.[0]"
       />
-      <button
-        :disabled="busy || !file || (kind === 'tx' && !activeCategories.length)"
-        @click="apply"
-      >
+      <button :disabled="busy || !file" @click="apply">
         {{ kind === 'orders' ? 'Vorschau prüfen' : 'Importieren' }}
       </button>
     </div>
   </component>
   <div
     class="overlay"
-    v-if="current"
+    v-if="proposing"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Kategorien prüfen"
+  >
+    <div class="sheet">
+      <h2>Kategorien prüfen</h2>
+      <small
+        >Wähle die Unterkategorien aus, die du freigeben möchtest. Übrige
+        Buchungen ordnest du einzeln zu. Erst die abschließende Bestätigung
+        speichert alles.</small
+      >
+      <fieldset :disabled="busy" class="stack">
+        <CategorySelection
+          v-if="suggestions.length"
+          :items="suggestions"
+          v-model="selection"
+        />
+        <details :open="!suggestions.length && !activeCategories.length">
+          <summary>Eigene Kategorie ergänzen</summary>
+          <label
+            >Hauptkategorie<input v-model="manualParent" maxlength="2000"
+          /></label>
+          <label
+            >Unterkategorie<input v-model="manualSub" maxlength="2000"
+          /></label>
+          <button
+            type="button"
+            @click="append"
+            :disabled="!manualParent.trim() || !manualSub.trim()"
+          >
+            Hinzufügen
+          </button>
+        </details>
+      </fieldset>
+      <small v-if="!selection.length && !activeCategories.length"
+        >Wähle mindestens eine Unterkategorie aus oder ergänze eine
+        eigene.</small
+      >
+      <small v-if="error">{{ error }}</small>
+      <div class="line">
+        <button :disabled="busy" @click="cancel">Abbrechen</button
+        ><button
+          class="primary"
+          :disabled="
+            busy ||
+            (!selection.length && !activeCategories.length) ||
+            !!manualSub ||
+            !!manualParent
+          "
+          @click="proceed"
+        >
+          Weiter
+        </button>
+      </div>
+    </div>
+  </div>
+  <div
+    class="overlay"
+    v-if="current && !proposing"
     role="dialog"
     aria-modal="true"
     aria-label="Kategorie zuordnen"
@@ -275,7 +408,10 @@ function apply() {
         >In der Datei · {{ current.main || '(leer)' }} /
         {{ current.sub || '(leer)' }}</small
       >
-      <CategoryFields v-model="choices[current.row]" required />
+      <CategoryFields :extra="extra" v-model="choices[current.row]" required />
+      <button type="button" :disabled="busy" @click="revise">
+        Kategorien ändern
+      </button>
       <small v-if="error">{{ error }}</small>
       <div class="line">
         <button type="button" @click="cancel" :disabled="busy">

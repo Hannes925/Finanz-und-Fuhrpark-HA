@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CategorySelection from './CategorySelection.vue';
 import { ref, computed } from 'vue';
 import { EllipsisVertical, Plus, Upload } from '@lucide/vue';
 import {
@@ -130,7 +131,9 @@ function apply() {
     if (
       !confirm(
         selectionRows.length +
-          ' Paare anlegen oder freigeben? Bestehende Buchungen behalten ihre Zuordnung.',
+          ' Unterkategorien in ' +
+          new Set(selectionRows.map((c: Row) => catKey(c.parent))).size +
+          ' Hauptkategorien anlegen oder freigeben? Bestehende Buchungen behalten ihre Zuordnung.',
       )
     )
       return;
@@ -142,7 +145,7 @@ function apply() {
     reset();
     query.value = '';
     await load(['categories']);
-    message.value = r.added + ' Paare übernommen';
+    message.value = r.added + ' Unterkategorien übernommen';
   });
 }
 </script>
@@ -163,8 +166,9 @@ function apply() {
     <div v-if="importing" class="card stack">
       <h3>Kategorien importieren</h3>
       <small
-        >Eine Zeile pro Paar. Nur die Spalten Hauptkategorie und Unterkategorie
-        werden gelesen. Du kannst auch eine Buchungsliste verwenden.</small
+        >Eine Zeile pro Unterkategorie. Nur die Spalten Hauptkategorie und
+        Unterkategorie werden gelesen. Du kannst auch eine Buchungsliste
+        verwenden.</small
       >
       <div class="bar">
         <button @click="template('xlsx')">Excel-Vorlage</button
@@ -189,28 +193,15 @@ function apply() {
           {{ preview.active }} bereits aktiv ·
           {{ preview.repeated }} Wiederholungen</b
         >
-        <small v-if="preview.errors.length"
-          >Unvollständige, ungültige oder mehrdeutige Paare übersprungen (Zeilen
-          {{ preview.errors.join(', ') }}).</small
-        >
+        <details v-if="preview.errors.length">
+          <summary>
+            {{ preview.errors.length }} unvollständige oder mehrdeutige Zeilen
+            übersprungen
+          </summary>
+          <small>Zeilen {{ preview.errors.join(', ') }}</small>
+        </details>
         <template v-if="preview.changes.length">
-          <button
-            @click="
-              selection = selection.length
-                ? []
-                : preview.changes.map((c: Row) => c.row)
-            "
-          >
-            {{ selection.length ? 'Alle abwählen' : 'Alle auswählen' }}
-          </button>
-          <div class="choices stack">
-            <label class="check" v-for="c in preview.changes" :key="c.row"
-              ><input type="checkbox" v-model="selection" :value="c.row" /><span
-                >{{ c.parent }} / {{ c.name
-                }}<small>{{ c.id ? 'Freigeben' : 'Neu anlegen' }}</small></span
-              ></label
-            >
-          </div>
+          <CategorySelection :items="preview.changes" v-model="selection" />
           <button
             class="primary"
             :disabled="busy || !selection.length"
@@ -380,13 +371,6 @@ td {
 }
 .catalog-table p {
   padding: 12px;
-}
-.choices {
-  max-height: 38dvh;
-  overflow: auto;
-}
-.choices small {
-  display: block;
 }
 .catalog .bar {
   flex-wrap: wrap;

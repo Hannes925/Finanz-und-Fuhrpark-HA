@@ -1,3 +1,9 @@
+# 3.1.14
+
+- Direkter Buchungsimport bei leerer Kategorienliste. Neue Unterkategorien gruppiert prüfen und gezielt freigeben.
+- Offene Zeilen einzeln zuordnen. Kategorien und Buchungen erst nach Abschlussbestätigung gemeinsam speichern.
+- Kategorieimport mit getrennter Anzahl der Haupt- und Unterkategorien sowie eingeklappten Zeilenhinweisen.
+
 # 3.1.13
 
 - Überhöhte Zeilen auf dem Handy behoben. Kompakte Tabelle mit Aktionsmenü je Hauptkategorie.

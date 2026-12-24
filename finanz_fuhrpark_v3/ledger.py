@@ -217,7 +217,7 @@ def put(db, s, k, value, internal=False):
             def pair_key(x):
                 return tuple(" ".join(x[n].split()).casefold() for n in ("parent", "name"))
             check(not any(c["id"] != id and c.get("approved") and pair_key(c) == pair_key(v)
-                          for c in rows(db, s, k)), "Dieses Paar ist bereits freigegeben.")
+                          for c in rows(db, s, k)), "Diese Unterkategorie ist hier bereits freigegeben.")
     if k == "freight":
         v["name"] = " ".join(v["name"].casefold().split())
         check(all(x["id"] == id or x["name"] != v["name"] for x in rows(db, s, k)),

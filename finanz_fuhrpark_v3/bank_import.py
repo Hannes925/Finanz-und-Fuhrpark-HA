@@ -58,11 +58,36 @@ def import_bank(db, s, header, table, body, day, num):
             ids[ref].append(t)
         by_data[(t["date"], t["amount"], t["name"])].append(t)
     categories = defaultdict(list)
-    active = set()
+    catalog = defaultdict(list)
+    parents = {}
+    active = {}
     for c in rows(db, s, "categories"):
-        if c.get("approved") and c["parent"].strip() and c["name"].strip():
-            categories[norm(c["parent"]), norm(c["name"])].append(c["id"])
-            active.add(c["id"])
+        if c["parent"].strip() and c["name"].strip():
+            pair = norm(c["parent"]), norm(c["name"])
+            catalog[pair].append(c)
+            parents.setdefault(pair[0], c["parent"])
+            if c.get("approved"):
+                categories[pair].append(c["id"])
+                active[c["id"]] = c["id"]
+
+    # Resolve temporary form references anew on preview and on commit.
+    approvals = body.get("approvals", [])
+    check(isinstance(approvals, list), "Freigaben prüfen.")
+    for j, item in enumerate(approvals):
+        parent, name = item["parent"].strip(), item["name"].strip()
+        check(parent and name, "Haupt- und Unterkategorie angeben.")
+        pair = norm(parent), norm(name)
+        matches = catalog.get(pair, [])
+        check(not categories.get(pair) and len(matches) <= 1,
+              "Kategorie bereits aktiv oder mehrdeutig. Vorschau erneut starten.", 409)
+        old = matches[0] if matches else {}
+        check((old.get("id"), old.get("rev")) == (item.get("id"), item.get("rev")),
+              "Kategorien geändert. Vorschau erneut starten.", 409)
+        value = old or dict(parent=parents.setdefault(pair[0], parent), name=name)
+        saved = put(db, s, "categories", dict(value, approved=True), True)
+        categories[pair].append(saved["id"])
+        active[f"draft:{j}"] = saved["id"]
+    suggestions = {}
     choices = body.get("assignments", {})
     check(isinstance(choices, dict), "Zuordnungen prüfen.")
     remaining = set(choices)
@@ -145,11 +170,21 @@ def import_bank(db, s, header, table, body, day, num):
             elif key in choices:
                 check(isinstance(choices[key], str) and choices[key] in active,
                       "Ungültige Zuordnung. Bitte Vorschau neu starten.")
-                value["category"] = choices[key]
+                value["category"] = active[choices[key]]
                 remaining.remove(key)
             else:
                 check(body.get("preview") is True,
                       "Kategorie fehlt oder ist nicht eindeutig. Bitte einzeln zuordnen.")
+                pair = norm(text("main")), norm(text("sub"))
+                matches = catalog.get(pair, [])
+                if (all(pair) and len(matches) <= 1 and not candidates
+                        and all(isinstance(raw(k), str) and len(text(k)) <= 2000 for k in ("main","sub"))):
+                    old = matches[0] if matches else {}
+                    proposal = suggestions.setdefault(pair, dict(
+                        row=i, parent=parents.get(pair[0], text("main")),
+                        name=old.get("name", text("sub")), id=old.get("id"),
+                        rev=old.get("rev"), count=0))
+                    proposal["count"] += 1
                 issues.append(dict(row=i, main=text("main"), sub=text("sub"),
                                    name=signature[2], date=signature[0],
                                    amount=signature[1], note=value["note"]))
@@ -170,11 +205,12 @@ def import_bank(db, s, header, table, body, day, num):
             )
     check(not remaining, "Zuordnungen geändert. Bitte Vorschau neu starten.")
     check(added + updated + skipped or issues, "Keine Datensätze gefunden.")
+    check(not approvals or added + updated or issues, "Keine passenden Buchungen für die Freigabe.")
     return dict(
         added=added,
         updated=updated,
         skipped=skipped,
-        created=[], issues=issues,
+        created=[], issues=issues, suggestions=list(suggestions.values()),
         mapping=mapping,
         ambiguous=uncertain,
         paired=duplicates,

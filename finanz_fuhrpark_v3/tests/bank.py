@@ -207,3 +207,35 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
         items=[c for c in group if c["name"]!="Neu"],deleted=[c["id"] for c in group if c["name"]=="Neu"])
     assert get("tx")==old_tx and len(get("categories"))==len(cats)
     print("PASS grouped save, deletion protection, revisions and rollback")
+    original=get("tx"), get("categories")
+    data=[header,[-8,note,"24.12.2026","Rom","new01","A","Urlaub"],
+          [-5,note,"24.12.2026"," ROM ","new02","B","urlaub"],
+          [-4,note,"24.12.2026","Wien","new03","C","Urlaub"],
+          [-2,note,"24.12.2026","","new04","D",""]]
+    report=bank(data,preview=True)
+    proposals=report["suggestions"]
+    assert [c["count"] for c in proposals]==[2,1]
+    result=bank(data,preview=True,approvals=proposals)
+    assert [r["row"] for r in result["issues"]]==[5]
+    bank(data,400,approvals=proposals)
+    assert original==(get("tx"),get("categories"))
+    args=dict(approvals=proposals,assignments={"5":"draft:1"})
+    assert bank(data,preview=True,**args)["added"]==4
+    assert original==(get("tx"),get("categories"))
+    bank(data,**args)
+    assert len(get("categories"))==len(original[1])+2
+    new=get("tx")[-4:]
+    assert new[2]["category"]==new[3]["category"]!=new[0]["category"]==new[1]["category"]
+    assert all(t["note"]==note for t in new)
+    manual=[header,[-3,note,"24.12.2026","","new05","E",""]]
+    bank(manual,approvals=[dict(parent="Test",name="Frei")],assignments={"2":"draft:0"})
+    print("PASS category proposals, exact notes, atomic import and manual category")
+    large="ID;Datum;Buchungstext;Hauptkategorie;Unterkategorie;Betrag;Verwendungszweck\n"+"".join(
+        f"cat{i};24.12.2026;Test;Gruppe {i%7};Art {i%11};-1;  Zweck {i}  \n" for i in range(5215))
+    suggestions=bank(large,preview=True)["suggestions"]
+    assert len(suggestions)==77 and len({c["parent"] for c in suggestions})==7
+    assert sum(c["count"] for c in suggestions)==5215
+    assert bank(large,preview=True,approvals=suggestions)["added"]==5215
+    assert bank(large,approvals=suggestions)["added"]==5215
+    assert get("tx")[-1]["note"]=="  Zweck 5214  "
+    print("PASS 5215 transactions, 7 groups, 77 subcategories")

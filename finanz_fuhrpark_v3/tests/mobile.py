@@ -510,6 +510,24 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         click("Speichern")
         p.locator(".rail button").filter(has_text="Echtkonto").wait_for()
         assert p.locator(".rail button").count()==1
+        p.locator(".rail button").filter(has_text="Echtkonto").click()
+        click("Neue Buchungen importieren")
+        data="ID;Datum;Buchungstext;Hauptkategorie;Unterkategorie;Betrag;Verwendungszweck\n"
+        data+="a;20.12.2026;Zug;Urlaub;Rom;-20;Info\nb;21.12.2026;Bus;Urlaub;Wien;-10;Info\nc;22.12.2026;Ticket;;;5;  Original  "
+        p.set_input_files("input[type=file]",dict(name="erst.csv",mimeType="text/csv",buffer=data.encode()))
+        click("Importieren")
+        p.locator(".group input").check()
+        assert p.locator(".subchoice input:checked").count()==2
+        check()
+        click("Weiter")
+        p.locator(".sheet").get_by_label("Hauptkategorie",exact=True).select_option(label="Urlaub")
+        p.locator(".sheet").get_by_label("Unterkategorie",exact=True).select_option(label="Wien")
+        p.once("dialog",lambda d:d.accept())
+        click("Vorschau")
+        p.locator(".sheet").wait_for(state="detached")
+        p.locator(".row").filter(has_text="Ticket").wait_for()
+        assert p.locator(".row").count()==3
+        print("PASS first import, grouped approvals and manual assignment")
         click("Einstellungen")
         click("Mit leerem Bestand starten")
         p.get_by_label("Aktuelles App-Passwort",exact=True).fill("sample-password")

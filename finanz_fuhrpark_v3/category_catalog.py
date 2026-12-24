@@ -52,7 +52,7 @@ def import_pairs(db, s, header, table, body):
     if body.get("preview") is True:
         return dict(changes=changes, errors=errors, repeated=repeated, active=active)
     selection = body.get("selection")
-    check(isinstance(selection, list) and selection, "Paare auswählen.")
+    check(isinstance(selection, list) and selection, "Unterkategorien auswählen.")
     valid = {x["row"]: x for x in changes}
     for selected in selection:
         item = valid.pop(selected["row"], None)

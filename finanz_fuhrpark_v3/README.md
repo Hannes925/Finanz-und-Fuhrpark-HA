@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.1.13
+# Finanz und Fuhrpark 3.1.14
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.13. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.14. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -55,7 +55,7 @@ Unter **Finanzen → Einstellungen → Kategorien** auf den Namen einer Hauptkat
 
 Im Formular den Namen der Hauptkategorie und die zugehörigen Unterkategorien gemeinsam bearbeiten. Bei mehr als acht Zeilen blättern. Häkchen entfernen, um Einträge für neue Buchungen zu sperren. Unterkategorien mit Buchungen sind vor Löschung geschützt. Umbenennen wirkt auch auf die Anzeige früherer Buchungen. **Speichern** übernimmt alle Seiten zusammen. **Abbrechen** verwirft den Entwurf. Alte Einträge ohne Unterkategorie bleiben separat zugänglich.
 
-Über **Importieren** eine Excel- oder CSV-Vorlage herunterladen oder eine bestehende Datei mit den beiden Überschriften **Hauptkategorie** und **Unterkategorie** auswählen. Das aktive Tabellenblatt verwenden und beide Werte pro Zeile wiederholen. Weitere Spalten werden ignoriert. In der Vorschau sind neue und gesperrte Paare vorausgewählt. Unerwünschte Einträge abwählen, dann übernehmen und bestätigen. Bereits aktive Paare bleiben unverändert. Unvollständige Zeilen und mehrdeutige Zuordnungen werden mit Zeilennummer angezeigt und übersprungen. Dieser Import erzeugt keine Buchungen und löscht keine vorhandenen Kategorien.
+Über **Importieren** eine Excel- oder CSV-Vorlage herunterladen oder eine bestehende Datei mit den beiden Überschriften **Hauptkategorie** und **Unterkategorie** auswählen. Das aktive Tabellenblatt verwenden und beide Werte pro Unterkategorie angeben. Weitere Spalten werden ignoriert. In der Vorschau sind neue und gesperrte Unterkategorien vorausgewählt. Unerwünschte Einträge abwählen, dann übernehmen und bestätigen. Bereits aktive Unterkategorien bleiben unverändert. Unvollständige Zeilen und mehrdeutige Zuordnungen werden mit Zeilennummer angezeigt und übersprungen. Dieser Import erzeugt keine Buchungen und löscht keine vorhandenen Kategorien.
 
 ## Excel-Buchungen und Kategorien
 
@@ -63,9 +63,9 @@ Vor jeder Korrektur über **Finanzen → Einstellungen → Sicherung und Sicherh
 
 Die Spalten dürfen in beliebiger Reihenfolge stehen. Im ersten Tabellenblatt in Zeile 1 die Überschriften ID, Datum, Buchungstext, Betrag, Hauptkategorie, Unterkategorie und Verwendungszweck verwenden. Die ID ist optional. Verwendungszwecke mit führenden Nullen in Excel als Text speichern. Bei CSV mit Trennzeichen im Text das Feld in doppelte Anführungszeichen setzen. Der Text der Zelle einschließlich Leerzeichen und Zeilenumbrüchen bleibt erhalten. Ohne Bank-ID kann ein erneuter normaler Import Duplikate anlegen.
 
-Unter **Finanzen → Einstellungen → Kategorien** für jedes zulässige Paar eine Haupt- und Unterkategorie eingeben. Vor einem Buchungsimport die benötigten Paare einzeln, je Gruppe oder per Kategorieimport freigeben. Alte Einträge bleiben erhalten, da frühere Versionen auch fehlerhafte Texte als Kategorien anlegen konnten. Eine Freigabe gilt für alle Buchungen mit genau diesem Eintrag. Umbenennen wirkt ebenfalls auf den gesamten zugeordneten Bestand. Bei einzelnen Fehlern die Buchung selbst bearbeiten. Im Konto über **Filter → Nur ungeklärte Buchungen** nacharbeiten.
+Auch bei leerer Kategorienliste kannst du direkt im Konto **Neue Buchungen importieren** wählen. Bestehende Freigaben gelten weiter. Neue oder gesperrte Unterkategorien stehen in der Vorschau unter ihrer Hauptkategorie. Prüfe die Vorschläge und wähle einzelne Unterkategorien oder eine ganze Gruppe aus. Über **Eigene Kategorie ergänzen** kannst du auch bei fehlenden Kategoriespalten eine Auswahl anlegen. Mit **Weiter** zur Einzelprüfung wechseln. Wenn alle Zeilen eindeutig sind, erscheint direkt die Abschlussfrage. Neue Freigaben und Buchungen werden gemeinsam gespeichert. Eine Freigabe gilt auch für bereits zugeordnete Buchungen.
 
-Der Buchungsimport erstellt keine Kategorien. Er vergleicht beide Spalten gemeinsam und ignoriert Unterschiede in Großschreibung und Leerraum. Bei fehlenden oder unbekannten Angaben die Zuordnung zeilenweise prüfen. Über Zurück kann die letzte Auswahl geändert werden. Erst nach der Vorschau und Bestätigung wird gespeichert. Beim Abbrechen oder Ablaufen der Sitzung gehen noch offene Zuordnungen verloren. Unter **Übersicht** eine Hauptkategorie und dann eine Unterkategorie oder alle Buchungen dieser Hauptkategorie öffnen. Der gewählte Zeitraum bleibt wirksam.
+Der Buchungsimport verwendet nur die Kategoriespalten für Vorschläge. Er vergleicht beide Spalten gemeinsam und ignoriert Unterschiede in Großschreibung und Leerraum. Bei fehlenden oder unbekannten Angaben die Zuordnung zeilenweise prüfen. Über Zurück kann die letzte Auswahl geändert werden. Erst nach der Vorschau und Bestätigung wird gespeichert. Beim Abbrechen oder Ablaufen der Sitzung gehen noch offene Zuordnungen verloren. Unter **Übersicht** eine Hauptkategorie und dann eine Unterkategorie oder alle Buchungen dieser Hauptkategorie öffnen. Der gewählte Zeitraum bleibt wirksam.
 
 ## Sparen
 
