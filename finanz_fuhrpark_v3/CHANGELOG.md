@@ -1,3 +1,9 @@
+# 3.1.7
+
+- Günstigsten bisherigen Einkauf pro Ersatzteil mit Datum anzeigen und für neue Einkäufe vorschlagen.
+- Fehlmengen je Lieferant zusammenstellen und Versand pro Gruppe speichern. Warenwert und Gesamtbetrag direkt berechnen.
+- Aus einer Lieferantengruppe eine Bestellung vorbereiten. Artikel ohne bekannte Preise separat anzeigen.
+
 # 3.1.6
 
 - Gemeinsame Lieferantenauswahl für Bestellungen, Einkaufsliste und Einkäufe aus dem Ersatzteil. Bereits gespeicherte und importierte Lieferanten sind direkt auswählbar.

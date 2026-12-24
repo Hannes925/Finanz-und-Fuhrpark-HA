@@ -29,8 +29,10 @@ def export(db, s, pw):
 def restore(db, s, obj, pw):
     check(obj.get("format") == "ff31", "Nur Sicherungen aus 3.1 sind kompatibel.")
     d = unpack(derive(pw, un64(obj["salt"])), un64(obj["data"]), "ff31")
+    d.setdefault("freight", [])  # Sicherungen bis 3.1.6
     check(set(d) == set(FIELDS))
     for k in [
+        "freight",
         "plates",
         "cars",
         "accounts",

@@ -181,6 +181,8 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         assert "Werk Test 001/A" in p.inner_text(".sheet")
         click("Einkauf erfassen")
         supplier.wait_for()
+        assert supplier.input_value()=="Testhandel"
+        p.get_by_label("Einzelpreis (€)",exact=True).fill("6,00")
         assert "Q777" in p.locator(".sheet .sub").first.inner_text()
         assert maker.input_value()=="Werk Test"
         click("+ Neuer Lieferant")
@@ -207,7 +209,44 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         assert not supplier.locator("option").filter(has_text="Werk Test").count()
         p.once("dialog",lambda d:d.accept())
         click("Abbrechen")
+        click("Ersatzteile")
+        for code in ["DEMO-0 ·", "DEMO-1 ·", "Q777 ·"]:
+            p.locator(".row").filter(has_text=code).first.click()
+            stock=int(p.get_by_label("Lagerbestand",exact=True).input_value())
+            p.get_by_label("Mindestbestand",exact=True).fill(str(stock+2))
+            click("Speichern")
+            p.locator(".sheet").wait_for(state="detached")
+        assert "Testhandel" in p.locator(".row").filter(has_text="Q777").inner_text()
         click("Einkaufsliste")
+        shop=p.locator(".shopping")
+        auto=shop.filter(has_text="AUTODOC")
+        test=shop.filter(has_text="Testhandel")
+        assert auto.locator(".row").count()==2
+        assert test.locator(".row").count()==1
+        assert "26,46" in auto.inner_text() and "4,88" in test.inner_text()
+        fee=auto.locator("input")
+        fee.fill("-1")
+        assert auto.get_by_text("Bestellung vorbereiten").is_disabled()
+        fee.fill("5,90")
+        test.locator("input").fill("3,00")
+        assert "40,24" in p.locator(".hero").inner_text()
+        auto.get_by_text("Versandkosten speichern").click()
+        p.get_by_role("alert").filter(has_text="Gespeichert").wait_for()
+        check()
+        click("Übersicht")
+        click("Einkaufsliste")
+        assert fee.input_value()=="5,90"
+        auto.get_by_text("Bestellung vorbereiten").click()
+        assert supplier.input_value()=="AUTODOC"
+        assert p.get_by_label("Versand (€)",exact=True).input_value()=="5,90"
+        assert p.get_by_label("Menge",exact=True).count()==2
+        assert "32,36" in p.inner_text(".sheet")
+        click("Abbrechen")
+        assert auto.locator(".row").count()==2
+        auto.get_by_text("Bestellung vorbereiten").click()
+        click("Speichern")
+        p.locator(".sheet").wait_for(state="detached")
+        assert not auto.count() and test.count()==1
         click("Bestellung anlegen")
         assert "Test Handel Zwei" in supplier.locator("option").all_inner_texts()
         click("Abbrechen")

@@ -12,6 +12,7 @@ import {
 import {
   records,
   suppliers,
+  recommendation,
   supplierKey,
   selected,
   singular,
@@ -385,7 +386,10 @@ function bulk() {
               ? fmt(x.litres) + ' l · ' + name('cars', x.car)
               : title(k, x)
           }}</strong
-          ><small>{{ info(x) }}</small></span
+          ><small>{{ info(x) }}</small
+          ><small v-if="k === 'parts'" class="best-price">{{
+            recommendation(x.id)
+          }}</small></span
         ><b :class="{ negative: x.amount < 0 || x.stock < x.minimum }">{{
           right(x)
         }}</b

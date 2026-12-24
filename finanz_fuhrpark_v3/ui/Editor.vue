@@ -4,6 +4,10 @@ import { onBack } from './back';
 import { computed, ref } from 'vue';
 import {
   type Row,
+  type Basket,
+  cheapest,
+  recommendation,
+  freightFor,
   suppliers,
   supplierName,
   records,
@@ -34,6 +38,7 @@ const props = defineProps<{
   kind: string;
   item?: Row;
   purchasePart?: string;
+  basket?: Basket;
   accountId?: string;
 }>();
 const emit = defineEmits<{ close: []; purchase: [orderId?: string] }>();
@@ -175,9 +180,27 @@ function toggleSupplier() {
 }
 if (k === 'orders') {
   d.name = supplierName(d.name);
-  if (props.purchasePart && !props.item) {
-    line(props.purchasePart);
-    choosePart(d.items[0]);
+  if (!props.item && (props.purchasePart || props.basket)) {
+    const id = props.purchasePart || '';
+    const offer = cheapest.value.get(id);
+    const basket = props.basket || {
+      dealer: offer?.dealer || '',
+      shipping: freightFor(offer?.dealer || '')?.shipping || 0,
+      items: [{ part: id, qty: 1, offer }],
+    };
+    d.name = supplierName(basket.dealer);
+    d.shipping = price(basket.shipping);
+    for (const entry of basket.items) {
+      line(entry.part);
+      const x = d.items.at(-1);
+      choosePart(x);
+      x.qty = entry.qty;
+      if (entry.offer) {
+        x.price = price(entry.offer.price);
+        x.maker = entry.offer.maker;
+        x.number = entry.offer.number;
+      }
+    }
   }
 }
 const original = JSON.stringify(d);
@@ -484,8 +507,9 @@ function calc() {
               Alternative entfernen
             </button>
           </div>
-          <template v-if="item"
-            ><div class="line">
+          <template v-if="item">
+            <strong class="best-price">{{ recommendation(d.id) }}</strong>
+            <div class="line">
               <h3>Einkäufe ({{ purchases.length }})</h3>
               <button type="button" @click="purchase()">
                 Einkauf erfassen
@@ -578,6 +602,9 @@ function calc() {
                   </option>
                 </select></label
               >
+              <small v-if="x.part" class="best-price">{{
+                recommendation(x.part)
+              }}</small>
               <label v-if="x.part"
                 >Fahrzeug<select v-model="x.car">
                   <option value="">Lager</option>

@@ -567,3 +567,14 @@ progress {
 .vehicle .grid > button:only-child {
   grid-column: 1/-1;
 }
+.best-price {
+  color: var(--accent);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.shopping h2 {
+  overflow-wrap: anywhere;
+}
+.shopping .row {
+  padding: 12px 8px;
+}

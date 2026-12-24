@@ -1,6 +1,14 @@
 import { computed, shallowReactive, ref, watch } from 'vue';
 export type Row = Record<string, any>;
-export const fleet = ['cars', 'plates', 'fuel', 'service', 'parts', 'orders'];
+export const fleet = [
+  'cars',
+  'plates',
+  'fuel',
+  'service',
+  'parts',
+  'orders',
+  'freight',
+];
 export const finance = ['accounts', 'tx', 'categories', 'matches'];
 export const records = shallowReactive<Record<string, Row[]>>(
   Object.fromEntries([...fleet, ...finance].map((k) => [k, []])),
@@ -103,6 +111,56 @@ export function supplierName(s: string) {
     cleanSupplier(s)
   );
 }
+export type Offer = {
+  dealer: string;
+  price: number;
+  date: string;
+  maker: string;
+  number: string;
+};
+export const cheapest = computed(() => {
+  const offers = new Map<string, Offer>();
+  for (const o of records.orders) {
+    for (const x of o.items) {
+      if (!x.part || x.price <= 0) continue;
+      const old = offers.get(x.part);
+      if (
+        !old ||
+        x.price < old.price ||
+        (x.price === old.price &&
+          (o.date > old.date || (o.date === old.date && o.name < old.dealer)))
+      ) {
+        offers.set(x.part, {
+          dealer: o.name,
+          date: o.date,
+          price: x.price,
+          maker: x.maker,
+          number: x.number,
+        });
+      }
+    }
+  }
+  return offers;
+});
+export function recommendation(id: string) {
+  const a = cheapest.value.get(id);
+  return a
+    ? 'Günstigster Einkauf: ' +
+        a.dealer +
+        ' · ' +
+        euro(a.price) +
+        ' am ' +
+        date(a.date)
+    : 'Kein Einkaufspreis bekannt';
+}
+export function freightFor(name: string) {
+  return records.freight.find((x) => supplierKey(x.name) === supplierKey(name));
+}
+export type Basket = {
+  dealer: string;
+  shipping: number;
+  items: { part: string; qty: number; offer?: Offer }[];
+};
 export const lines = (part: string) =>
   records.orders
     .flatMap((o) =>

@@ -27,9 +27,9 @@ import {
   cost,
   name,
   title,
-  lines,
   find,
 } from './model';
+import Shop from './Shop.vue';
 import Editor from './Editor.vue';
 const emit = defineEmits<{ openAccount: [id: string] }>();
 import { onBack } from './back';
@@ -151,12 +151,6 @@ function expense(c: Row) {
     purchase,
   };
 }
-function suggest(p: Row) {
-  const line = lines(p.id).sort((a, b) => a.price - b.price)[0];
-  return line
-    ? line.dealer + ' · ' + euro(line.price) + ' am ' + date(line.date)
-    : 'Kein Einkauf erfasst';
-}
 </script>
 <template>
   <template v-if="unlocked">
@@ -230,24 +224,7 @@ function suggest(p: Row) {
       </div>
     </div>
   </template>
-  <template v-else-if="section === 'shop'"
-    ><h1>Einkaufsliste</h1>
-    <p>
-      Fehlende Menge bis zum Mindestbestand und günstigster erfasster
-      Stückpreis.
-    </p>
-    <div class="list">
-      <div class="row" v-for="p in shortage">
-        <span
-          >{{ title('parts', p) }}<small>{{ suggest(p) }}</small></span
-        ><b>{{ fmt(p.minimum - p.stock) }} {{ p.unit }}</b>
-      </div>
-      <p v-if="!shortage.length">Alle Mindestbestände sind gedeckt.</p>
-    </div>
-    <button @click="edit = 'orders'" class="primary">
-      Bestellung anlegen
-    </button></template
-  >
+  <Shop v-else-if="section === 'shop'" :parts="shortage" />
   <template v-else-if="section === 'stats'"
     ><h1>Fahrzeugkosten</h1>
     <div class="grid">

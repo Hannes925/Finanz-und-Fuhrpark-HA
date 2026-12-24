@@ -139,6 +139,10 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     assert all(updated[k] == "" for k in codes)
     save("cars", **(updated | codes))
     assert any(all(c[k] == v for k,v in codes.items()) for c in get("cars"))
+    api("save",400,kind="freight",value=dict(name="Demo",shipping=-1))
+    save("freight",name="Demo",shipping=590)
+    api("save",409,kind="freight",value=dict(name="  DEMO ",shipping=899))
+    assert get("freight")[0]["shipping"] == 590
     backup = api("backup", password="backup-test")
     before = {k: get(k) for k in ledger.FIELDS}
     api("lock")
@@ -175,3 +179,13 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
 
         assert sortedrows(get(k)) == sortedrows(r), k
     print("PASS PIN, service, transfers, matching, templates, import, restore")
+    # Backups through 3.1.6 had no delivery preferences.
+    old_data = {k: v for k, v in before.items() if k != "freight"}
+    salt = os.urandom(16)
+    old_backup = dict(format="ff31", salt=vault.b64(salt),
+        data=vault.b64(vault.seal(vault.derive("backup-test", salt), old_data, "ff31")))
+    api("restore",password="test-fresh",backup=old_backup,backupPassword="backup-test")
+    auth(api("login",password="test-fresh"))
+    assert not get("freight")
+    assert sortedrows(get("orders")) == sortedrows(before["orders"])
+    print("PASS 3.1.6 backup without shipping preferences")

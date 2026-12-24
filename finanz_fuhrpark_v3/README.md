@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.1.6
+# Finanz und Fuhrpark 3.1.7
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.6. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.7. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -16,6 +16,14 @@ Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die 
 Der Zurück-Pfeil in der Kopfzeile und die Browser-Zurück-Funktion schließen zunächst das offene Formular. Geänderte Einträge lassen sich nach Rückfrage verwerfen. Aus dem Konto geht es zur Kontenliste und von dort zur Finanzübersicht. Beim Wechsel in die Werkstatt sperrt sich der Finanzbereich. Auf der obersten Ebene fragt die App vor dem Verlassen nach. Wenn das Mobilgerät die Zurück-Taste direkt an die Host-App leitet, den Pfeil in der Kopfzeile verwenden.
 
 Unter **Finanzen → Einstellungen** stehen Kategorien, Unterkategorien, Sicherungen und Sicherheitsoptionen. Vor der Wiederherstellung eine Sicherung des aktuellen Standes herunterladen. Die Wiederherstellung einer 3.1-Datei ersetzt nach Bestätigung beide Datenbereiche und meldet alle Geräte ab. Das aktuelle App-Passwort und die PIN bleiben gültig.
+
+## Einkaufsliste und Preisvorschlag
+
+Bei jedem Ersatzteil erscheint der niedrigste positive Stückpreis aus den gespeicherten Bestellpositionen mit Lieferant und Datum. Bei gleichem Preis hat der jüngere Einkauf Vorrang. Beim direkten Einkauf werden diese Angaben vorgeschlagen. Die Preise stammen aus der eigenen Historie. Rabatte auf die gesamte Bestellung und Versand sind im Stückpreisvergleich nicht enthalten.
+
+Die Einkaufsliste gruppiert fehlende Mengen bis zum Mindestbestand nach dem vorgeschlagenen Lieferanten. Beträge in **Versandkosten** werden einmal pro Gruppe addiert. **Versandkosten speichern** hinterlegt den Wert für spätere Einkäufe. Ungespeicherte Eingaben gelten für die aktuelle Ansicht und den daraus erstellten Entwurf. Die Versandkosten ändern die Lieferantenzuordnung nicht. Teile ohne positiven Einkaufspreis stehen separat und sind in der Summe nicht enthalten.
+
+**Bestellung vorbereiten** öffnet die Positionen zum Prüfen. Erst **Speichern** bucht den Wareneingang. Die gespeicherten Versandkosten sind in der verschlüsselten Sicherung enthalten. Ältere 3.1-Sicherungen lassen sich weiterhin einlesen.
 
 ## Lieferanten
 

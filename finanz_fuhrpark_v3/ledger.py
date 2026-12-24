@@ -13,6 +13,7 @@ SCHEMA = {
     "fuel": "car:@cars date:d km:n litres:n trip:n rate:n full:b note",
     "service": "car:@cars date:d km:n name type cost:c note next:d nextKm:n items:lines",
     "parts": "name oem info price:c aliases variants alternatives:choices cars:*cars screws:*parts stock:n minimum:n unit",
+    "freight": "name shipping:c",
     "orders": "name date:d invoice shipping:c discount:c items:lines",
     "accounts": "name start:d opening:c",
     "categories": "name parent",
@@ -29,6 +30,7 @@ REQUIRED = dict(
     fuel="car date litres rate",
     service="car date name",
     parts="name",
+    freight="name",
     orders="name date items",
     accounts="name start",
     categories="name",
@@ -205,6 +207,10 @@ def put(db, s, k, value, internal=False):
                 "Umbuchungen als Paar löschen und neu anlegen.",
             )
     v, refs = normalize(db, k, value, id)
+    if k == "freight":
+        v["name"] = " ".join(v["name"].casefold().split())
+        check(all(x["id"] == id or x["name"] != v["name"] for x in rows(db, s, k)),
+              "Versandkosten wurden bereits gespeichert. Bitte neu laden.", 409)
     if k == "orders" and not internal:
         v["name"] = " ".join(v["name"].split())
     if k == "fuel" and not internal and not old:
