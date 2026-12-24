@@ -51,6 +51,9 @@ def import_orders(db, s, header, table, day):
     groups = {}
     ignored = set()
     orders = rows(db, s, "orders")
+    suppliers = {}
+    for order in orders:
+        suppliers.setdefault(norm(order["name"]), " ".join(order["name"].split()))
     existing = {(norm(o["name"]), norm(o["invoice"])) for o in orders}
     cars = defaultdict(set)
     for c in rows(db, s, "cars"):
@@ -100,6 +103,7 @@ def import_orders(db, s, header, table, day):
                 "bestellnummer", "bestell-nr.", "bestellung", "auftragsnummer"
             )
             check(supplier and invoice, "Lieferant und Bestellnummer fehlen.")
+            supplier = suppliers.setdefault(norm(supplier), " ".join(supplier.split()))
             key = (norm(supplier), norm(invoice))
             if key in existing:
                 ignored.add(key)

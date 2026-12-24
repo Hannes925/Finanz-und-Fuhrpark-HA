@@ -1,3 +1,10 @@
+# 3.1.6
+
+- Gemeinsame Lieferantenauswahl für Bestellungen, Einkaufsliste und Einkäufe aus dem Ersatzteil. Bereits gespeicherte und importierte Lieferanten sind direkt auswählbar.
+- Einkauf aus dem Ersatzteil erfassen und zugehörige Bestellungen aus der Historie öffnen.
+- Lieferantenfilter in beiden Listen. Hersteller bleiben je Position getrennt.
+- Die Oberfläche zeigt die vollständige Versionsnummer.
+
 # 3.1.5
 
 - Zurück-Pfeil und Browsernavigation mit Verlassen-Abfrage und Warnung bei geänderten Einträgen.

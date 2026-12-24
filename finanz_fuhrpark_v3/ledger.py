@@ -205,6 +205,8 @@ def put(db, s, k, value, internal=False):
                 "Umbuchungen als Paar löschen und neu anlegen.",
             )
     v, refs = normalize(db, k, value, id)
+    if k == "orders" and not internal:
+        v["name"] = " ".join(v["name"].split())
     if k == "fuel" and not internal and not old:
         check(
             v["km"] > 0 and int(v["km"]) == v["km"],

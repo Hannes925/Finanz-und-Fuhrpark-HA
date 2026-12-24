@@ -4,6 +4,8 @@ import { onBack } from './back';
 import { computed, ref } from 'vue';
 import {
   type Row,
+  suppliers,
+  supplierName,
   records,
   selected,
   singular,
@@ -14,6 +16,7 @@ import {
   net,
   run,
   busy,
+  error,
   save,
   remove,
   paired,
@@ -27,8 +30,13 @@ import {
   date,
 } from './model';
 import { X, Plus, Trash2 } from '@lucide/vue';
-const props = defineProps<{ kind: string; item?: Row; accountId?: string }>();
-const emit = defineEmits<{ close: [] }>();
+const props = defineProps<{
+  kind: string;
+  item?: Row;
+  purchasePart?: string;
+  accountId?: string;
+}>();
+const emit = defineEmits<{ close: []; purchase: [orderId?: string] }>();
 const fields: Record<string, string[]> = {
   cars: [
     'name|Bezeichnung',
@@ -80,7 +88,7 @@ const fields: Record<string, string[]> = {
     'price|Stückpreis|money',
   ],
   orders: [
-    'name|Lieferant',
+    'name|Lieferant|supplier',
     'invoice|Bestellnummer',
     'date|Bestelldatum|date',
     'shipping|Versand|money',
@@ -156,7 +164,32 @@ if (['orders', 'service'].includes(k)) {
   d.items ??= [];
   for (const x of d.items) x.price = price(x.price);
 }
+const addingSupplier = ref(false);
+const previousSupplier = ref('');
+function toggleSupplier() {
+  if (!addingSupplier.value) {
+    previousSupplier.value = d.name;
+    d.name = '';
+  } else d.name = previousSupplier.value;
+  addingSupplier.value = !addingSupplier.value;
+}
+if (k === 'orders') {
+  d.name = supplierName(d.name);
+  if (props.purchasePart && !props.item) {
+    line(props.purchasePart);
+    choosePart(d.items[0]);
+  }
+}
 const original = JSON.stringify(d);
+function purchase(id?: string) {
+  if (busy.value) return;
+  if (original !== JSON.stringify(d)) {
+    error.value =
+      'Bitte zuerst die Änderungen am Ersatzteil speichern oder verwerfen.';
+    return;
+  }
+  emit('purchase', id);
+}
 function cancel() {
   if (
     !busy.value &&
@@ -245,6 +278,7 @@ function line(id = '') {
 }
 function value() {
   const v = JSON.parse(JSON.stringify(d));
+  if (k === 'orders') v.name = supplierName(v.name);
   for (const [n, , t] of form) {
     if (t === 'money') v[n] = amount(d[n]);
     if (t === 'num') v[n] = Number(d[n] || 0);
@@ -331,7 +365,34 @@ function calc() {
             <h3 v-if="k === 'cars' && n === 'bought'" class="wide">
               Anschaffung und Kosten
             </h3>
+            <div v-if="t === 'supplier'" class="wide stack">
+              <label v-if="!addingSupplier"
+                >Lieferant<select v-model="d.name" required>
+                  <option value="" disabled>Lieferant auswählen</option>
+                  <option v-for="s in suppliers" :key="s" :value="s">
+                    {{ s }}
+                  </option>
+                </select></label
+              >
+              <label v-else
+                >Neuer Lieferant<input
+                  v-model="d.name"
+                  maxlength="2000"
+                  required
+                  placeholder="Name des Lieferanten"
+              /></label>
+              <button type="button" @click="toggleSupplier">
+                {{
+                  addingSupplier ? 'Zurück zur Auswahl' : '+ Neuer Lieferant'
+                }}
+              </button>
+              <small v-if="addingSupplier"
+                >Der Name wird mit der Bestellung gespeichert und steht dann in
+                der Auswahl bereit.</small
+              >
+            </div>
             <label
+              v-else
               :class="{
                 check: t === 'check',
                 wide: [
@@ -424,13 +485,21 @@ function calc() {
             </button>
           </div>
           <template v-if="item"
-            ><h3>Einkäufe ({{ purchases.length }})</h3>
+            ><div class="line">
+              <h3>Einkäufe ({{ purchases.length }})</h3>
+              <button type="button" @click="purchase()">
+                Einkauf erfassen
+              </button>
+            </div>
             <div class="sub" v-for="a in purchases">
               <strong>{{ a.dealer }} · {{ date(a.date) }}</strong>
               <p>
                 {{ a.maker }} {{ a.number }} · {{ fmt(a.qty) }} ×
                 {{ euro(a.price) }}
               </p>
+              <button type="button" @click="purchase(a.orderId)">
+                Bestellung öffnen {{ a.invoice }}
+              </button>
             </div>
             <p
               v-for="p in records.parts.filter((p) => p.screws.includes(d.id))"

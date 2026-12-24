@@ -144,3 +144,10 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     assert result["created"] == 0
     assert read()["orders"][-1]["items"][0]["part"] == target["id"]
     print("PASS cross-import manufacturer and number")
+
+    before = len(read()["orders"])
+    load(tpl("csv") + b"  dEmO  ;M4;01.02.2026;QX;Filter;Werk Test;001/A;1;7,50\n")
+    load(tpl("csv") + b"DEMO;M4;01.02.2026;QX;Filter;Werk Test;001/A;1;7,50\n")
+    assert len(read()["orders"]) == before + 1
+    assert read()["orders"][-1]["name"] == "Demo"
+    print("PASS supplier reuse and duplicate detection")

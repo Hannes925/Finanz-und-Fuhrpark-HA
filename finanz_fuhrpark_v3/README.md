@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.1.5
+# Finanz und Fuhrpark 3.1.6
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.5. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.6. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -16,6 +16,12 @@ Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die 
 Der Zurück-Pfeil in der Kopfzeile und die Browser-Zurück-Funktion schließen zunächst das offene Formular. Geänderte Einträge lassen sich nach Rückfrage verwerfen. Aus dem Konto geht es zur Kontenliste und von dort zur Finanzübersicht. Beim Wechsel in die Werkstatt sperrt sich der Finanzbereich. Auf der obersten Ebene fragt die App vor dem Verlassen nach. Wenn das Mobilgerät die Zurück-Taste direkt an die Host-App leitet, den Pfeil in der Kopfzeile verwenden.
 
 Unter **Finanzen → Einstellungen** stehen Kategorien, Unterkategorien, Sicherungen und Sicherheitsoptionen. Vor der Wiederherstellung eine Sicherung des aktuellen Standes herunterladen. Die Wiederherstellung einer 3.1-Datei ersetzt nach Bestätigung beide Datenbereiche und meldet alle Geräte ab. Das aktuelle App-Passwort und die PIN bleiben gültig.
+
+## Lieferanten
+
+Beim Anlegen und Bearbeiten einer Bestellung den Lieferanten auswählen oder **+ Neuer Lieferant** verwenden. Der Name wird beim Speichern der Bestellung übernommen. Die Auswahl entsteht aus allen vorhandenen Bestellungen einschließlich importierter Einkäufe. Wenn die letzte Bestellung eines Lieferanten entfernt wird, verschwindet er auch aus der Auswahl. Abweichende Großschreibung und zusätzliche Leerzeichen erzeugen keinen zweiten Eintrag. Der Hersteller wird unabhängig davon für jede Position erfasst.
+
+Über **Ersatzteile → Ersatzteil öffnen → Einkauf erfassen** entsteht eine Bestellung mit dem Artikel als erster Position. Sind mehrere Alternativen vorhanden, die passende wählen. Weitere Positionen können ergänzt werden. Beim Speichern wird der Lagerbestand aktualisiert. Über **Bestellung öffnen** lässt sich der gesamte zugehörige Einkauf bearbeiten. Eine Änderung am Lieferanten gilt für alle Positionen dieser Bestellung. Die Listen für Bestellungen und Ersatzteile lassen sich nach Lieferant filtern.
 
 ## Ersatzteile und Bestellungen
 

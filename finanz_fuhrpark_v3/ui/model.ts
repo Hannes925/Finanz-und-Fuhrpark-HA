@@ -1,4 +1,4 @@
-import { shallowReactive, ref, watch } from 'vue';
+import { computed, shallowReactive, ref, watch } from 'vue';
 export type Row = Record<string, any>;
 export const fleet = ['cars', 'plates', 'fuel', 'service', 'parts', 'orders'];
 export const finance = ['accounts', 'tx', 'categories', 'matches'];
@@ -86,12 +86,35 @@ export const km = (c: Row) =>
     (n, t) => (t.car === c.id ? Math.max(n, t.km) : n),
     c.km,
   );
+export const cleanSupplier = (s: string) => s.trim().replace(/\s+/g, ' ');
+export const supplierKey = (s: string) =>
+  cleanSupplier(s).toLowerCase().replace(/ß/g, 'ss');
+export const suppliers = computed(() => {
+  const map = new Map<string, string>();
+  for (const o of records.orders) {
+    const key = supplierKey(o.name);
+    if (key && !map.has(key)) map.set(key, cleanSupplier(o.name));
+  }
+  return [...map.values()].sort((a, b) => a.localeCompare(b, 'de'));
+});
+export function supplierName(s: string) {
+  return (
+    suppliers.value.find((x) => supplierKey(x) === supplierKey(s)) ||
+    cleanSupplier(s)
+  );
+}
 export const lines = (part: string) =>
   records.orders
     .flatMap((o) =>
       o.items
         .filter((i: Row) => i.part === part)
-        .map((i: Row) => ({ ...i, date: o.date, dealer: o.name })),
+        .map((i: Row) => ({
+          ...i,
+          date: o.date,
+          dealer: o.name,
+          orderId: o.id,
+          invoice: o.invoice,
+        })),
     )
     .sort((a, b) => b.date.localeCompare(a.date));
 export const selected = ref('');

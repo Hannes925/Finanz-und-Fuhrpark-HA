@@ -26,7 +26,7 @@ async def lifespan(app):
                     v.lock.release()
 
     task = asyncio.create_task(cleanup())
-    print("Finanz und Fuhrpark V3.1.5 bereit", flush=True)
+    print("Finanz und Fuhrpark V3.1.6 bereit", flush=True)
     try:
         yield
     finally:

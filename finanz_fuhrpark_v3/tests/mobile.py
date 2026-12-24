@@ -151,10 +151,10 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         with p.expect_event("dialog"):
             click("Vorschau prüfen")
         assert "1 neuer Artikel" in warnings[-1]
-        assert not p.get_by_text("Testhandel", exact=True).count()
+        assert not p.locator(".row").get_by_text("Testhandel", exact=True).count()
         p.once("dialog", lambda d: d.accept())
         click("Vorschau prüfen")
-        p.get_by_text("Testhandel", exact=True).wait_for()
+        p.locator(".row").get_by_text("Testhandel", exact=True).wait_for()
         click("Ersatzteile")
         p.get_by_text("Q777 · Testteil", exact=True).wait_for()
         assert "Einkäufe" not in p.inner_text("body")
@@ -167,7 +167,10 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         click("Speichern")
         p.locator(".sheet").wait_for(state="detached")
         click("Bestellungen")
-        p.get_by_text("Testhandel",exact=True).click()
+        p.locator(".row").get_by_text("Testhandel",exact=True).click()
+        supplier=p.locator(".sheet").get_by_role("combobox",name="Lieferant",exact=True)
+        assert supplier.input_value()=="Testhandel"
+        assert {"AUTODOC","Motointegrator","Testhandel"} <= set(supplier.locator("option").all_inner_texts())
         maker.select_option(label="Werk Test")
         p.get_by_label("Zubehörnummer",exact=True).fill("001/A")
         click("Speichern")
@@ -176,6 +179,40 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         p.get_by_text("Q777 · Testteil",exact=True).click()
         assert maker.input_value()=="Werk Test"
         assert "Werk Test 001/A" in p.inner_text(".sheet")
+        click("Einkauf erfassen")
+        supplier.wait_for()
+        assert "Q777" in p.locator(".sheet .sub").first.inner_text()
+        assert maker.input_value()=="Werk Test"
+        click("+ Neuer Lieferant")
+        p.get_by_label("Neuer Lieferant",exact=True).fill("  Test   Handel  Zwei ")
+        p.get_by_label("Bestellnummer",exact=True).fill("NEU-2")
+        check()
+        click("Speichern")
+        p.get_by_text("Einkäufe (2)",exact=True).wait_for()
+        assert "Test Handel Zwei" in p.inner_text(".sheet")
+        assert p.get_by_label("Lagerbestand",exact=True).input_value()=="4"
+        click("Bestellung öffnen NEU-2")
+        assert supplier.input_value()=="Test Handel Zwei"
+        back()
+        p.get_by_text("Einkäufe (2)",exact=True).wait_for()
+        click("Abbrechen")
+        by_supplier=p.get_by_role("combobox",name="Lieferant filtern",exact=True)
+        by_supplier.select_option(label="Test Handel Zwei")
+        assert p.locator(".row").count()==1
+        click("Bestellungen")
+        by_supplier.select_option(label="Test Handel Zwei")
+        assert p.locator(".row").count()==1
+        click("Bestellung")
+        supplier.select_option(label="Test Handel Zwei")
+        assert not supplier.locator("option").filter(has_text="Werk Test").count()
+        p.once("dialog",lambda d:d.accept())
+        click("Abbrechen")
+        click("Einkaufsliste")
+        click("Bestellung anlegen")
+        assert "Test Handel Zwei" in supplier.locator("option").all_inner_texts()
+        click("Abbrechen")
+        click("Ersatzteile")
+        p.get_by_text("Q777 · Testteil",exact=True).click()
         p.get_by_label("Zubehörnummer",exact=True).fill("changed")
         p.once("dialog",decline)
         with p.expect_event("dialog"):

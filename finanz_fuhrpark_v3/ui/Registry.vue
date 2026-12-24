@@ -11,6 +11,8 @@ import {
 } from '@lucide/vue';
 import {
   records,
+  suppliers,
+  supplierKey,
   selected,
   singular,
   label,
@@ -54,6 +56,30 @@ watch(scope, (x) => {
 });
 
 const k = props.kind;
+const purchasePart = ref('');
+const supplier = ref('');
+function purchase(orderId?: string) {
+  purchasePart.value = item.value!.id;
+  edit(orderId ? find('orders', orderId) : undefined, 'orders');
+}
+function closeEditor() {
+  const part = purchasePart.value && find('parts', purchasePart.value);
+  purchasePart.value = '';
+  if (part) edit(part, 'parts');
+  else editor.value = '';
+}
+const supplierParts = computed(() => {
+  const ids = new Set<string>();
+  if (supplier.value && k === 'parts')
+    for (const o of records.orders)
+      if (supplierKey(o.name) === supplier.value)
+        for (const line of o.items) if (line.part) ids.add(line.part);
+  return ids;
+});
+watch(suppliers, (items) => {
+  if (!items.some((x) => supplierKey(x) === supplier.value))
+    supplier.value = '';
+});
 const editor = ref(''),
   item = ref<Row>(),
   query = ref(''),
@@ -90,6 +116,12 @@ const bounds = computed(() => {
 const list = computed(() =>
   records[k]
     .filter((x) => {
+      if (
+        supplier.value &&
+        ((k === 'orders' && supplierKey(x.name) !== supplier.value) ||
+          (k === 'parts' && !supplierParts.value.has(x.id)))
+      )
+        return false;
       if (
         k === 'tx' &&
         (!bounds.value ||
@@ -281,6 +313,14 @@ function bulk() {
     v-if="!accountId && ['tx', 'fuel', 'parts', 'orders'].includes(k)"
     :kind="k"
   />
+  <label v-if="['parts', 'orders'].includes(k) && suppliers.length"
+    >Lieferant filtern<select v-model="supplier">
+      <option value="">Alle Lieferanten</option>
+      <option v-for="s in suppliers" :key="s" :value="supplierKey(s)">
+        {{ s }}
+      </option>
+    </select></label
+  >
   <div class="search">
     <Search /><input placeholder="Suchen …" v-model="query" /><button
       v-if="query"
@@ -362,6 +402,9 @@ function bulk() {
     :kind="editor"
     :account-id="accountId"
     :item="item"
-    @close="editor = ''"
+    :key="editor"
+    :purchase-part="purchasePart"
+    @purchase="purchase"
+    @close="closeEditor"
   />
 </template>
