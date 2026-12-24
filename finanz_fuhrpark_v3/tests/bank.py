@@ -162,3 +162,31 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     print(
         "PASS Excel, CSV, exact notes, category locks, repair, duplicate protection, savings and rollback"
     )
+    old_tx = get("tx")
+    template = c.post("/api/template",json={"kind":"categories","format":"xlsx"}).content
+    w = load_workbook(io.BytesIO(template))
+    assert list(w.active.values)[0] == ("Hauptkategorie","Unterkategorie")
+    for row in [["Mobilität","Alt"],["Mobilität","Tanken"],["Wohnen","Strom"],
+                [" wohnen ","STROM"],["Wohnen",None],["Andere","Strom"]]:
+        w.active.append(row)
+    buf = io.BytesIO()
+    w.save(buf)
+    data = dict(kind="categories",file=base64.b64encode(buf.getvalue()).decode())
+    report = api("import",preview=True,**data)
+    assert report["errors"]==[6] and report["repeated"]==report["active"]==1
+    assert len(report["changes"])==3 and len(get("categories"))==4
+    api("import",409,selection=report["changes"]+[report["changes"][0]],**data)
+    assert len(get("categories"))==4
+    api("import",selection=report["changes"],**data)
+    assert not api("import",preview=True,**data)["changes"]
+    assert len(get("categories"))==6 and get("tx")==old_tx
+    row=next(x for x in get("categories") if x["parent"]=="Wohnen")
+    args=dict(parent="Wohnen",versions={row["id"]:row["rev"]})
+    api("category-group",400,rename="Andere",**args)
+    api("category-group",rename="Wohnung",**args)
+    assert any(x["parent"]=="Wohnung" and x["id"]==row["id"] for x in get("categories"))
+    api("category-group",409,approved=False,**args)
+    csv="Unterkategorie;Verwendungszweck;Hauptkategorie\nMiete;123;Wohnung"
+    result=api("import",kind="categories",preview=True,file=base64.b64encode(csv.encode()).decode())
+    assert result["changes"]==[dict(row=2,parent="Wohnung",name="Miete")]
+    print("PASS category catalog, template, selection, deduplication, rollback, rename")

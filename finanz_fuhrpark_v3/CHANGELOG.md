@@ -1,3 +1,9 @@
+# 3.1.12
+
+- Aufklappbare Hauptkategorien mit Suche, Buchungsanzahl, Umbenennen und gemeinsamer Freigabe.
+- Excel- und CSV-Vorlagen für den Kategorieimport. Vorschau mit Auswahl, Dublettenprüfung und Zeilenhinweisen.
+- Alte Einträge ohne Unterkategorie separat anzeigen.
+
 # 3.1.11
 
 - Getrennte, voneinander abhängige Auswahlfelder für Buchungen, Filter und Mehrfachzuordnung.

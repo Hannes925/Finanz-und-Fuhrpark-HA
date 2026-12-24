@@ -38,6 +38,7 @@ import {
 import { X, Plus, Trash2 } from '@lucide/vue';
 const props = defineProps<{
   kind: string;
+  parentName?: string;
   item?: Row;
   purchasePart?: string;
   basket?: Basket;
@@ -159,6 +160,7 @@ const row = ref<Row>(
       ),
 );
 const d = row.value;
+if (k === 'categories' && !d.id) d.parent = props.parentName || '';
 if (k === 'categories') d.approved = d.id ? !!d.approved : true;
 const legacy =
   k === 'tx' && !paired(d) && d.category && !byCategory.value.has(d.category)

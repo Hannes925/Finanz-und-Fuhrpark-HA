@@ -9,6 +9,7 @@ from ledger import rows, put, FIELDS, FIN, key
 from order_import import HEADER, import_orders
 
 HEAD = {
+    "categories": "Hauptkategorie;Unterkategorie",
     "orders": HEADER,
     "tx": "ID;Datum;Buchungstext;Betrag;Hauptkategorie;Unterkategorie;Verwendungszweck",
     "fuel": "Datum;Kilometerstand;Strecke;Liter;Literpreis EUR;Voll getankt;Wartung",
@@ -58,6 +59,11 @@ def template(kind, fmt):
         return ("\ufeff" + HEAD[kind] + "\r\n").encode()
     wb = Workbook()
     wb.active.append(HEAD[kind].split(";"))
+    if kind == "categories":
+        wb.active.freeze_panes = "A2"
+        for col in ("A", "B"):
+            wb.active.column_dimensions[col].width = 28
+            wb.active.column_dimensions[col].number_format = "@"
     if kind == "orders":
         from openpyxl.utils import get_column_letter
 
@@ -126,6 +132,9 @@ def load(db, s, k, b):
         )
     header = [str(c or "").strip().lower() for c in next(table, [])]
     check(header, "Leere Datei.")
+    if k == "categories":
+        from category_catalog import import_pairs
+        return import_pairs(db, s, header, table, b)
     if k == "orders":
         if b.get("preview"):
             db.execute("SAVEPOINT order_preview")

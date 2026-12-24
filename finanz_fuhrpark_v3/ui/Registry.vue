@@ -38,7 +38,6 @@ import {
   load,
   run,
   busy,
-  save,
   message,
 } from './model';
 import Editor from './Editor.vue';
@@ -389,11 +388,6 @@ function bulk() {
       k === 'tx' ? ' · Summe ' + euro(sum(list, (x) => x.amount)) : ''
     }}</small
   >
-  <p v-if="k === 'categories'">
-    Nur freigegebene Paare sind auswählbar. Bitte bisherige Paare einmal prüfen
-    und einzeln freigeben. Einzelne Hauptkategorien brauchen zuerst eine
-    Unterkategorie. Gesperrte Zuordnungen bleiben in alten Buchungen erhalten.
-  </p>
   <div class="list">
     <section v-for="x in list.slice(0, limit)" :key="x.id">
       <button
@@ -414,13 +408,6 @@ function bulk() {
           right(x)
         }}</b
         ><ChevronRight />
-      </button>
-      <button
-        v-if="k === 'categories' && x.parent"
-        :disabled="busy"
-        @click="run(() => save('categories', { ...x, approved: !x.approved }))"
-      >
-        {{ x.approved ? 'Freigegeben · Sperren' : 'Freigeben' }}
       </button>
     </section>
     <p v-if="!list.length">Keine passenden Einträge.</p>

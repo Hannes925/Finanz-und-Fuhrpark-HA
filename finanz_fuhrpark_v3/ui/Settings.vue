@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBack } from './back';
-import Registry from './Registry.vue';
+import Catalog from './Catalog.vue';
 import { ref } from 'vue';
 import { clear, call, run, download, today, busy, message } from './model';
 const pane = ref('');
@@ -199,7 +199,7 @@ function submit() {
     </template>
     <p v-else>Der Bestand ist bereits leer.</p>
   </form>
-  <Registry v-if="pane === 'categories'" kind="categories" />
+  <Catalog v-if="pane === 'categories'" />
   <template v-if="pane === 'security'">
     <form class="card stack" @submit.prevent="submit">
       <label
