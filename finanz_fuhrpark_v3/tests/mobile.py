@@ -371,6 +371,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         back()
         p.locator(".hero").filter(has_text="Rücklage · Demo").wait_for()
         click("Neue Buchungen importieren")
+        p.get_by_label("Offene Kategorien").select_option(label="Vor dem Import prüfen")
         p.get_by_text("Import für Rücklage · Demo", exact=True).wait_for()
         assert not p.locator("section.card").get_by_role("combobox",name="Zielkonto").count()
         assert p.locator("section.card").get_by_role("combobox",name="Importmodus").count()
@@ -408,6 +409,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         click("Vorschau")
         p.get_by_text("Nur Ruecklage", exact=True).wait_for()
         click("Neue Buchungen importieren")
+        p.get_by_label("Offene Kategorien").select_option(label="Vor dem Import prüfen")
         p.get_by_role("combobox",name="Importmodus").select_option(label="Bestehende Buchungen korrigieren")
         p.set_input_files("input[type=file]",dict(name="fix.csv",mimeType="text/csv",
             buffer=f"ID;Datum;Buchungstext;Verwendungszweck;Unterkategorie;Betrag;Hauptkategorie\nzz;{date.today()};Nur Ruecklage;  Mein Zweck  ;Zinsen;12,34;Bank".encode()))
@@ -512,6 +514,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         assert p.locator(".rail button").count()==1
         p.locator(".rail button").filter(has_text="Echtkonto").click()
         click("Neue Buchungen importieren")
+        p.get_by_label("Offene Kategorien").select_option(label="Vor dem Import prüfen")
         data="ID;Datum;Buchungstext;Hauptkategorie;Unterkategorie;Betrag;Verwendungszweck\n"
         data+="a;20.12.2026;Zug;Urlaub;Rom;-20;Info\nb;21.12.2026;Bus;Urlaub;Wien;-10;Info\nc;22.12.2026;Ticket;;;5;  Original  "
         p.set_input_files("input[type=file]",dict(name="erst.csv",mimeType="text/csv",buffer=data.encode()))
@@ -528,6 +531,34 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         p.locator(".row").filter(has_text="Ticket").wait_for()
         assert p.locator(".row").count()==3
         print("PASS first import, grouped approvals and manual assignment")
+        def deferred(csv):
+            click("Neue Buchungen importieren")
+            p.set_input_files("input[type=file]",dict(name="offen.csv",mimeType="text/csv",buffer=csv.encode()))
+            p.once("dialog",lambda d:d.accept())
+            click("Importieren")
+            p.locator("input[type=file]").wait_for(state="detached")
+        deferred("ID;Datum;Buchungstext;Betrag\nd;23.12.2026;Shop A;-21\ne;23.12.2026;Shop B;-22")
+        deferred("ID;Datum;Buchungstext;Betrag;Hauptkategorie;Unterkategorie\nd;23.12.2026;Shop A;-21;;\nf;23.12.2026;Bar;-11;Sonstige;Divers\ng;23.12.2026;Bus;-1;Urlaub;Rom")
+        click("Nicht zugeordnet (3)")
+        assert p.locator(".pickable").count()==3
+        assert "Sonstige / Divers" in p.inner_text("body")
+        check()
+        p.get_by_text("Bar",exact=True).click()
+        def assign(where):
+            where.get_by_label("Hauptkategorie",exact=True).select_option(label="Urlaub")
+            where.get_by_label("Unterkategorie",exact=True).select_option(label="Rom")
+        assign(p.locator(".sheet"))
+        click("Speichern")
+        p.get_by_role("button",name="Nicht zugeordnet (2)").wait_for()
+        click("Alle 2 Treffer markieren")
+        assign(p)
+        p.once("dialog",lambda d:d.accept())
+        click("2 zuordnen")
+        p.get_by_text("Alle Buchungen sind zugeordnet.",exact=True).wait_for()
+        click("Alle Buchungen")
+        assert p.locator(".row").count()==7
+        check()
+        print("PASS mobile deferred, duplicate, account queue, single and multi assignment")
         click("Einstellungen")
         click("Mit leerem Bestand starten")
         p.get_by_label("Aktuelles App-Passwort",exact=True).fill("sample-password")

@@ -96,7 +96,8 @@ def import_bank(db, s, header, table, body, day, num):
     duplicates = []
     mapping = {k: header[i] for k, i in fields.items()}
 
-    added = updated = skipped = transfers = 0
+    defer = body.get("defer") is True and not repair
+    added = updated = skipped = transfers = unassigned = 0
     used = set()
     seen = set()
     destinations = set()
@@ -172,6 +173,9 @@ def import_bank(db, s, header, table, body, day, num):
                       "Ungültige Zuordnung. Bitte Vorschau neu starten.")
                 value["category"] = active[choices[key]]
                 remaining.remove(key)
+            elif defer:
+                value.update(category="", importMain=text("main")[:2000], importSub=text("sub")[:2000])
+                unassigned += 1
             else:
                 check(body.get("preview") is True,
                       "Kategorie fehlt oder ist nicht eindeutig. Bitte einzeln zuordnen.")
@@ -189,7 +193,7 @@ def import_bank(db, s, header, table, body, day, num):
                                    name=signature[2], date=signature[0],
                                    amount=signature[1], note=value["note"]))
                 continue
-            saved = put(db, s, "tx", value)
+            saved = put(db, s, "tx", value, allow_unassigned=defer)
             if saved["bankId"].startswith("pair:"):
                 transfers += 1
                 other = one(db, s, saved["bankId"][5:], "tx")
@@ -207,7 +211,7 @@ def import_bank(db, s, header, table, body, day, num):
     check(added + updated + skipped or issues, "Keine Datensätze gefunden.")
     check(not approvals or added + updated or issues, "Keine passenden Buchungen für die Freigabe.")
     return dict(
-        added=added,
+        added=added, unassigned=unassigned,
         updated=updated,
         skipped=skipped,
         created=[], issues=issues, suggestions=list(suggestions.values()),

@@ -24,7 +24,8 @@ const target = ref(
     : selected.value,
 );
 const file = ref<File>();
-const repair = ref(false);
+const repair = ref(false),
+  defer = ref(true);
 const pending = ref<Row[]>([]),
   index = ref(0),
   choices = ref<Record<string, string>>({});
@@ -93,7 +94,7 @@ function reset() {
   choices.value = {};
   index.value = 0;
 }
-watch([file, target, repair], reset);
+watch([file, target, repair, defer], reset);
 function cancel() {
   if (
     !busy.value &&
@@ -179,6 +180,7 @@ function apply() {
       file: await fileData(file.value),
       target: target.value,
       repair: repair.value,
+      defer: !repair.value && defer.value,
       assignments: choices.value,
       approvals: approvals.value,
     };
@@ -227,6 +229,10 @@ function apply() {
           ' Korrekturen · ' +
           preview.skipped +
           ' übersprungen',
+        preview.unassigned
+          ? preview.unassigned +
+            ' ohne Kategorie · später im Konto unter „Nicht zugeordnet“ bearbeiten'
+          : '',
         approvals.value.length
           ? approvals.value.length + ' Unterkategorien anlegen oder freigeben'
           : '',
@@ -253,7 +259,8 @@ function apply() {
       (r.updated || r.added) +
       (repair.value ? ' korrigiert, ' : ' übernommen, ') +
       r.skipped +
-      ' übersprungen';
+      ' übersprungen' +
+      (r.unassigned ? ' · ' + r.unassigned + ' nicht zugeordnet' : '');
   });
 }
 </script>
@@ -280,11 +287,20 @@ function apply() {
           korrigiert. Der Abgleich verwendet die Bank-ID oder Datum, Betrag und
           Buchungstext. Bestehende Umbuchungen werden übersprungen.
         </p>
-        <p>
-          Hauptkategorie, Unterkategorie und Verwendungszweck in getrennten
-          Spalten angeben. Bekannte Kategorien werden erkannt. Neue
-          Unterkategorien kannst du vor dem Import gesammelt freigeben. Offene
-          Buchungen prüfst du einzeln.
+        <label v-else
+          >Offene Kategorien<select v-model="defer" :disabled="busy">
+            <option :value="true">Später zuordnen</option>
+            <option :value="false">Vor dem Import prüfen</option>
+          </select></label
+        >
+        <p v-if="!repair && defer">
+          Bekannte Kategorien werden übernommen. Alle übrigen Buchungen findest
+          du danach im Konto unter „Nicht zugeordnet“. Die Kategoriespalten
+          dürfen fehlen.
+        </p>
+        <p v-else>
+          Neue Unterkategorien kannst du gesammelt freigeben. Offene Buchungen
+          prüfst du einzeln.
         </p>
         <p>
           Für „Sparen / Sparen“ das Ziel in den Kontoeinstellungen festlegen.

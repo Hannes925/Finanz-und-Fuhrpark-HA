@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.1.14
+# Finanz und Fuhrpark 3.1.15
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.14. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.1.15. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -63,9 +63,11 @@ Vor jeder Korrektur über **Finanzen → Einstellungen → Sicherung und Sicherh
 
 Die Spalten dürfen in beliebiger Reihenfolge stehen. Im ersten Tabellenblatt in Zeile 1 die Überschriften ID, Datum, Buchungstext, Betrag, Hauptkategorie, Unterkategorie und Verwendungszweck verwenden. Die ID ist optional. Verwendungszwecke mit führenden Nullen in Excel als Text speichern. Bei CSV mit Trennzeichen im Text das Feld in doppelte Anführungszeichen setzen. Der Text der Zelle einschließlich Leerzeichen und Zeilenumbrüchen bleibt erhalten. Ohne Bank-ID kann ein erneuter normaler Import Duplikate anlegen.
 
-Auch bei leerer Kategorienliste kannst du direkt im Konto **Neue Buchungen importieren** wählen. Bestehende Freigaben gelten weiter. Neue oder gesperrte Unterkategorien stehen in der Vorschau unter ihrer Hauptkategorie. Prüfe die Vorschläge und wähle einzelne Unterkategorien oder eine ganze Gruppe aus. Über **Eigene Kategorie ergänzen** kannst du auch bei fehlenden Kategoriespalten eine Auswahl anlegen. Mit **Weiter** zur Einzelprüfung wechseln. Wenn alle Zeilen eindeutig sind, erscheint direkt die Abschlussfrage. Neue Freigaben und Buchungen werden gemeinsam gespeichert. Eine Freigabe gilt auch für bereits zugeordnete Buchungen.
+Im Konto unter **Neue Buchungen importieren → Offene Kategorien** ist **Später zuordnen** voreingestellt. Beim ersten Import und bei Folgeimporten werden bekannte freigegebene Kategorien übernommen. Die Spalten Hauptkategorie und Unterkategorie dürfen fehlen. Buchungen ohne eindeutigen Treffer werden ohne Kategorie gespeichert und zählen ab dem Kontostart wie bisher zum Saldo. Bereits vorhandene Bank-IDs im Zielkonto werden übersprungen. Der Korrekturmodus prüft Zuordnungen weiterhin vor dem Speichern.
 
-Der Buchungsimport verwendet nur die Kategoriespalten für Vorschläge. Er vergleicht beide Spalten gemeinsam und ignoriert Unterschiede in Großschreibung und Leerraum. Bei fehlenden oder unbekannten Angaben die Zuordnung zeilenweise prüfen. Über Zurück kann die letzte Auswahl geändert werden. Erst nach der Vorschau und Bestätigung wird gespeichert. Beim Abbrechen oder Ablaufen der Sitzung gehen noch offene Zuordnungen verloren. Unter **Übersicht** eine Hauptkategorie und dann eine Unterkategorie oder alle Buchungen dieser Hauptkategorie öffnen. Der gewählte Zeitraum bleibt wirksam.
+**Konten → Konto öffnen → Nicht zugeordnet** zeigt offene Buchungen des Kontos ohne Umbuchungen. Suche nach Text, Verwendungszweck oder ursprünglichen Kategorieangaben. Diese bleiben als Hinweis getrennt vom Verwendungszweck. Tippe auf die Buchung und wähle Haupt- und Unterkategorie oder markiere mehrere Buchungen. **Alle Treffer markieren** erfasst die gesamte gefilterte Liste, auch weitere Seiten. Änderungen der Filter löschen die Auswahl. Nach dem Speichern verschwinden die zugeordneten Buchungen aus dieser Ansicht. Bereits zugeordnete, nachträglich gesperrte Kategorien findest du weiterhin unter **Alle Buchungen → Filter → Nur ungeklärte Buchungen**.
+
+Mit **Vor dem Import prüfen** kannst du neue oder gesperrte Unterkategorien auf einmal freigeben. Offene Zeilen ordnest du vor der Bestätigung einzeln zu. Die Vorschau verändert keine Buchungen. Beim Abbrechen oder Ablaufen der Sitzung gehen noch offene Entwürfe verloren.
 
 ## Sparen
 

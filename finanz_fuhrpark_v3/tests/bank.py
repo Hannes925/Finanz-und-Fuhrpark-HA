@@ -239,3 +239,37 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     assert bank(large,approvals=suggestions)["added"]==5215
     assert get("tx")[-1]["note"]=="  Zweck 5214  "
     print("PASS 5215 transactions, 7 groups, 77 subcategories")
+    # New and follow-up imports, including files with no category columns.
+    plain="ID;Datum;Buchungstext;Betrag;Verwendungszweck\nplain;24.12.2026;Offen;-12;  Test  "
+    before=get("tx")
+    assert bank(plain,preview=True,defer=True)["unassigned"]==1 and get("tx")==before
+    assert bank(plain,defer=True)["added"]==1
+    assert bank(plain,defer=True)["skipped"]==1
+    t=get("tx")[-1]
+    assert not t["category"] and t["note"]=="  Test  " and t["amount"]==-1200
+    more=[header,[-2,note,"24.12.2026","Rom","follow1","A","Urlaub"],
+          [-5,note,"24.12.2026","Anderes","follow2","B","Offen"],
+          [-4,note,"24.12.2026","","follow3","C","Urlaub"]]
+    report=bank(more,defer=True)
+    assert report["added"]==3 and report["unassigned"]==2
+    new=get("tx")[-3:]
+    assert new[0]["category"] and not new[1]["category"] and new[1]["importSub"]=="Anderes"
+    assert new[2]["importMain"]=="Urlaub" and not new[2]["category"]
+    api("bulk",changes=new[1:],category=new[0]["category"])
+    assert all(x["category"]==new[0]["category"] for x in get("tx")[-3:])
+    assert get("tx")[-4]==t
+    assert bank(more,defer=True)["skipped"]==3
+    bank(more,400,repair=True,defer=True)
+    assert all(x["category"]==new[0]["category"] for x in get("tx")[-3:])
+    print("PASS deferred import, follow-up, category hints, bulk, duplicate and repair protection")
+    # Keep this test in the same disposable database and use an empty account.
+    giro = save("accounts",name="Leer",start="2017-01-01")
+    simple = "ID;Datum;Buchungstext;Betrag\n" + "".join(
+        f"open{i};01.01.2018;Noch offen;-1,25\n" for i in range(5215))
+    assert bank(simple,defer=True)["unassigned"] == 5215
+    follow = bank(simple+"newer;02.01.2018;Folgeimport;-2,00\n",defer=True)
+    assert follow["skipped"] == 5215 and follow["unassigned"] == 1
+    pending = [x for x in get("tx") if x["account"]==giro["id"]]
+    assert len(pending)==5216 and all(not x["category"] for x in pending)
+    assert sum(x["amount"] for x in pending)==-652075
+    print("PASS 5215 unassigned and overlapping follow-up with correct total")

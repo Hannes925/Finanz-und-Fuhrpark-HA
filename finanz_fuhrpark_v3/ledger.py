@@ -17,7 +17,7 @@ SCHEMA = {
     "orders": "name date:d invoice shipping:c discount:c items:lines",
     "accounts": "name start:d opening:c savings catalog:b",
     "categories": "name parent approved:b",
-    "tx": "account:@accounts date:d name amount:c category:@categories note bankId sourceRef",
+    "tx": "account:@accounts date:d name amount:c category:@categories note bankId sourceRef importMain importSub",
     "matches": "tx:@tx target:target",
 }
 FIELDS = {
@@ -188,7 +188,7 @@ def normalize(db, k, value, id):
     return v, refs
 
 
-def put(db, s, k, value, internal=False):
+def put(db, s, k, value, internal=False, *, allow_unassigned=False):
     secret = key(s, k)
     id = value.get("id") or secrets.token_hex(16)
     check(
@@ -242,8 +242,9 @@ def put(db, s, k, value, internal=False):
             one(db, s, v["savings"], "accounts")
         if old:
             v["catalog"] = decode(s, old).get("catalog", False)
-    if k == "tx" and not internal:
-        check(v["category"], "Haupt- und Unterkategorie auswählen.")
+    if k == "tx" and not internal and not v["category"]:
+        check(allow_unassigned and not old, "Haupt- und Unterkategorie auswählen.")
+    if k == "tx" and not internal and v["category"]:
         category = one(db, s, v["category"], "categories")
         check(category.get("approved") and category["parent"].strip(), "Kategorien zuerst freigeben.")
         if is_saving(category):

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CategoryDialog from './CategoryDialog.vue';
 import CategoryFields from './CategoryFields.vue';
 import { byCategory, activeCategories, catKey } from './model';
 import { computed, ref, watch } from 'vue';
@@ -47,9 +48,29 @@ const emit = defineEmits<{ openAccount: [id?: string]; back: [] }>();
 const scope = computed(() =>
   props.accountId ? find('accounts', props.accountId) : undefined,
 );
-const importing = ref(false);
+const importing = ref(false),
+  queue = ref(false),
+  creating = ref(false);
+const picked = ref(new Set<string>());
+const unassigned = (x: Row) => !x.category && !paired(x);
+const outstanding = computed(() => {
+  const counts = new Map<string, number>();
+  for (const t of records.tx)
+    if (unassigned(t)) counts.set(t.account, (counts.get(t.account) || 0) + 1);
+  return counts;
+});
+function switchView(open: boolean) {
+  reset();
+  importing.value = extra.value = false;
+  queue.value = open;
+}
+
 import { onBack } from './back';
 onBack(() => {
+  if (!importing.value && queue.value) {
+    switchView(false);
+    return true;
+  }
   if (!importing.value) return false;
   importing.value = false;
   return true;
@@ -135,6 +156,7 @@ const list = computed(() =>
           (props.accountId
             ? x.account !== props.accountId
             : account.value && x.account !== account.value) ||
+          (queue.value && !unassigned(x)) ||
           (missing.value && (paired(x) || byCategory.value.has(x.category))) ||
           (mainFilter.value &&
             catKey(byCategory.value.get(x.category)?.parent || '') !==
@@ -158,6 +180,8 @@ const list = computed(() =>
       return [
         x.name,
         x.note,
+        !x.category ? x.importMain : '',
+        !x.category ? x.importSub : '',
         x.invoice,
         x.oem,
         x.aliases,
@@ -184,8 +208,24 @@ const list = computed(() =>
     })
     .sort((a, b) => (b.date || '').localeCompare(a.date || '')),
 );
-watch(list, () => (limit.value = 50));
+watch(list, () => {
+  limit.value = 50;
+  picked.value = new Set();
+});
+watch(
+  () => props.accountId,
+  () => switchView(false),
+);
+function toggleAll() {
+  picked.value =
+    picked.value.size === list.value.length
+      ? new Set()
+      : new Set(list.value.map((t) => t.id));
+}
+
 function reset() {
+  newCat.value = '';
+  picked.value = new Set();
   missing.value = false;
   mainFilter.value = '';
   query.value =
@@ -201,7 +241,15 @@ function reset() {
 function info(x: Row) {
   switch (k) {
     case 'accounts':
-      return 'Start ' + date(x.start) + ' · ' + euro(x.opening);
+      return (
+        'Start ' +
+        date(x.start) +
+        ' · ' +
+        euro(x.opening) +
+        (outstanding.value.get(x.id)
+          ? ' · ' + outstanding.value.get(x.id) + ' nicht zugeordnet'
+          : '')
+      );
     case 'tx':
       return [
         date(x.date),
@@ -209,7 +257,9 @@ function info(x: Row) {
         paired(x)
           ? 'Umbuchung' +
             (x.category ? ' · ' + name('categories', x.category) : '')
-          : name('categories', x.category),
+          : x.category
+            ? name('categories', x.category)
+            : 'Nicht zugeordnet',
         x.date < find('accounts', x.account)?.start ? 'Vor Kontostart' : '',
       ]
         .filter(Boolean)
@@ -255,16 +305,22 @@ function right(x: Row) {
 function bulk() {
   run(async () => {
     const changes = list.value
-      .filter((t) => !paired(t))
+      .filter((t) => !paired(t) && (!queue.value || picked.value.has(t.id)))
       .map((t) => ({ id: t.id, rev: t.rev }));
     if (
       !newCat.value ||
       !changes.length ||
-      !confirm(changes.length + ' gefilterte Buchungen zuordnen?')
+      !confirm(
+        changes.length +
+          ' Buchung(en) der Kategorie „' +
+          name('categories', newCat.value) +
+          '“ zuordnen?',
+      )
     )
       return;
     await call('bulk', { changes, category: newCat.value });
     await load(['tx']);
+    picked.value = new Set();
     message.value = 'Kategorie geändert';
   });
 }
@@ -301,19 +357,35 @@ function bulk() {
         <Settings />Kontoeinstellungen
       </button>
     </div>
+    <div
+      v-if="scope"
+      class="view-tabs"
+      role="group"
+      aria-label="Buchungsansicht"
+    >
+      <button
+        :aria-pressed="!queue"
+        @click="switchView(false)"
+        :disabled="busy"
+      >
+        Alle Buchungen
+      </button>
+      <button :aria-pressed="queue" @click="switchView(true)" :disabled="busy">
+        Nicht zugeordnet ({{ outstanding.get(scope.id) || 0 }})
+      </button>
+    </div>
     <Importer
       v-if="scope && importing"
       kind="tx"
       :account-id="scope.id"
-      @imported="
-        reset();
-        importing = false;
-      "
+      @imported="switchView(false)"
     />
   </template>
   <div class="line">
     <h1 v-if="k !== 'tx'">{{ label[k] }}</h1>
-    <h2 v-else>{{ scope ? 'Buchungen' : 'Alle Buchungen' }}</h2>
+    <h2 v-else>
+      {{ queue ? 'Nicht zugeordnet' : scope ? 'Buchungen' : 'Alle Buchungen' }}
+    </h2>
     <button class="primary" @click="edit()"><Plus />{{ singular[k] }}</button>
   </div>
   <div class="bar" v-if="k === 'tx'">
@@ -359,28 +431,55 @@ function bulk() {
         </option>
       </select></label
     >
-    <CategoryFields filter v-model="category" v-model:main="mainFilter" />
-    <label class="check wide"
-      ><input
-        type="checkbox"
-        v-model="missing"
-        @change="
-          category = '';
-          mainFilter = '';
-        "
-      />Nur ungeklärte Buchungen</label
-    >
-    <label>Von<input type="date" v-model="from" /></label
+    <template v-if="!queue"
+      ><CategoryFields filter v-model="category" v-model:main="mainFilter" />
+      <label class="check wide"
+        ><input
+          type="checkbox"
+          v-model="missing"
+          @change="
+            category = '';
+            mainFilter = '';
+          "
+        />Nur ungeklärte Buchungen</label
+      > </template
+    ><label>Von<input type="date" v-model="from" /></label
     ><label>Bis<input type="date" v-model="to" /></label>
     <label>{{ exact ? 'Betrag' : 'Betrag von' }}<input v-model="low" /></label
     ><label v-if="!exact">Betrag bis<input v-model="high" /></label
     ><label class="check"><input type="checkbox" v-model="exact" />Exakt</label>
     <p v-if="!bounds">Betrag prüfen</p>
     <button @click="reset">Zurücksetzen</button>
-    <hr class="wide" />
-    <strong class="wide">Allen Treffern zuordnen</strong>
-    <CategoryFields v-model="newCat" />
-    <button :disabled="busy || !newCat" @click="bulk">Übernehmen</button>
+    <template v-if="!queue"
+      ><hr class="wide" />
+      <strong class="wide">Allen Treffern zuordnen</strong>
+      <CategoryFields v-model="newCat" />
+      <button :disabled="busy || !newCat" @click="bulk">
+        Übernehmen
+      </button></template
+    >
+  </div>
+  <div v-if="queue && list.length" class="card stack">
+    <small
+      >Tippe auf eine Buchung oder markiere mehrere. Die Auswahl gilt für die
+      aktuellen Suchtreffer.</small
+    >
+    <button @click="toggleAll" :disabled="busy">
+      {{
+        picked.size === list.length
+          ? 'Auswahl aufheben'
+          : 'Alle ' + list.length + ' Treffer markieren'
+      }}
+    </button>
+    <button v-if="!activeCategories.length" @click="creating = true">
+      Erste Kategorie anlegen
+    </button>
+    <div class="grid" v-else-if="picked.size">
+      <CategoryFields v-model="newCat" />
+      <button class="primary wide" :disabled="!newCat || busy" @click="bulk">
+        {{ picked.size }} zuordnen
+      </button>
+    </div>
   </div>
   <small
     >{{ list.length }} Einträge
@@ -389,7 +488,19 @@ function bulk() {
     }}</small
   >
   <div class="list">
-    <section v-for="x in list.slice(0, limit)" :key="x.id">
+    <section
+      v-for="x in list.slice(0, limit)"
+      :key="x.id"
+      :class="{ pickable: queue }"
+    >
+      <label v-if="queue"
+        ><input
+          type="checkbox"
+          v-model="picked"
+          :value="x.id"
+          :aria-label="'Markieren ' + x.name"
+          :disabled="busy"
+      /></label>
       <button
         class="row"
         @click="k === 'accounts' ? emit('openAccount', x.id) : edit(x)"
@@ -401,6 +512,9 @@ function bulk() {
               : title(k, x)
           }}</strong
           ><small>{{ info(x) }}</small
+          ><small v-if="queue && (x.importMain || x.importSub)"
+            >Datei · {{ x.importMain || '–' }} / {{ x.importSub || '–' }}</small
+          ><small v-if="queue && x.note">{{ x.note }}</small
           ><small v-if="k === 'parts'" class="best-price">{{
             recommendation(x.id)
           }}</small></span
@@ -410,11 +524,24 @@ function bulk() {
         ><ChevronRight />
       </button>
     </section>
-    <p v-if="!list.length">Keine passenden Einträge.</p>
+    <p v-if="!list.length">
+      {{
+        queue && !outstanding.get(accountId || '')
+          ? 'Alle Buchungen sind zugeordnet.'
+          : 'Keine passenden Einträge.'
+      }}
+    </p>
   </div>
   <button v-if="list.length > limit" @click="limit += 100">
     Weitere anzeigen
   </button>
+  <CategoryDialog
+    v-if="creating"
+    parent=""
+    :items="[]"
+    :counts="new Map()"
+    @close="creating = false"
+  />
   <Editor
     v-if="editor"
     :kind="editor"
@@ -426,3 +553,38 @@ function bulk() {
     @close="closeEditor"
   />
 </template>
+<style scoped>
+.view-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 4px;
+  padding: 4px;
+  background: #dfeae8;
+  border-radius: 12px;
+}
+.view-tabs button {
+  font-size: 0.87rem;
+  padding: 7px;
+  border: 0;
+  background: transparent;
+}
+.view-tabs button[aria-pressed='true'] {
+  background: white;
+  color: var(--accent);
+  box-shadow: 0 1px 3px #153d3526;
+}
+.pickable {
+  display: flex;
+  align-items: center;
+}
+.pickable label {
+  display: grid;
+  place-items: center;
+  min-width: 42px;
+  min-height: 48px;
+}
+.pickable .row {
+  padding-left: 0;
+  gap: 5px;
+}
+</style>

@@ -1,3 +1,9 @@
+# 3.1.15
+
+- Neue Buchungen auch ohne Kategoriespalten importieren. Offene Buchungen standardmäßig später zuordnen.
+- Neuer Reiter „Nicht zugeordnet“ pro Konto mit Anzahl, Suchfunktion, Einzel- und Mehrfachzuordnung.
+- Ursprüngliche Kategorieangaben bei offenen Buchungen als Hinweis anzeigen. Der Verwendungszweck bleibt separat.
+
 # 3.1.14
 
 - Direkter Buchungsimport bei leerer Kategorienliste. Neue Unterkategorien gruppiert prüfen und gezielt freigeben.
