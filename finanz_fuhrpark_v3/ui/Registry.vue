@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Assignment from './Assignment.vue';
 import CategoryDialog from './CategoryDialog.vue';
 import CategoryFields from './CategoryFields.vue';
 import { byCategory, activeCategories, catKey } from './model';
@@ -59,6 +60,42 @@ const outstanding = computed(() => {
     if (unassigned(t)) counts.set(t.account, (counts.get(t.account) || 0) + 1);
   return counts;
 });
+const assigning = ref(false);
+const stored = computed(
+  () =>
+    records.tx.filter(
+      (t) =>
+        props.accountId &&
+        t.account === props.accountId &&
+        unassigned(t) &&
+        t.importMain &&
+        t.importSub,
+    ).length,
+);
+function recover() {
+  run(async () => {
+    const input = { kind: 'tx', recover: true, target: props.accountId };
+    const p = await call('import', { ...input, preview: true });
+    if (!p.updated) {
+      message.value = 'Keine eindeutigen Angaben gefunden.';
+      return;
+    }
+    const summary = [
+      p.updated + ' vorhandene Buchungen zuordnen · ' + p.remaining + ' offen',
+      p.changes.length +
+        ' Unterkategorien anlegen oder freigeben, davon ' +
+        p.changes.filter((c: Row) => c.reactivated).length +
+        ' bisher gesperrt.',
+      p.transfers + ' Gegenbuchungen auf Sparkonten.',
+      'Alle offenen Buchungen dieses Kontos anhand der gespeicherten Angaben prüfen?',
+    ];
+    if (!confirm(summary.join('\n'))) return;
+    const r = await call('import', input);
+    await load(['categories', 'tx']);
+    switchView(true);
+    message.value = r.updated + ' Buchungen zugeordnet';
+  });
+}
 function switchView(open: boolean) {
   reset();
   importing.value = extra.value = false;
@@ -374,11 +411,18 @@ function bulk() {
         Nicht zugeordnet ({{ outstanding.get(scope.id) || 0 }})
       </button>
     </div>
+    <button
+      v-if="scope && stored && !importing"
+      :disabled="busy"
+      @click="recover"
+    >
+      Gespeicherte Kategorien übernehmen ({{ stored }})
+    </button>
     <Importer
       v-if="scope && importing"
       kind="tx"
       :account-id="scope.id"
-      @imported="switchView(false)"
+      @imported="switchView(queue || $event > 0)"
     />
   </template>
   <div class="line">
@@ -460,6 +504,9 @@ function bulk() {
     >
   </div>
   <div v-if="queue && list.length" class="card stack">
+    <button class="primary" :disabled="busy" @click="assigning = true">
+      Zuordnung starten ({{ list.length }})
+    </button>
     <small
       >Tippe auf eine Buchung oder markiere mehrere. Die Auswahl gilt für die
       aktuellen Suchtreffer.</small
@@ -535,6 +582,12 @@ function bulk() {
   <button v-if="list.length > limit" @click="limit += 100">
     Weitere anzeigen
   </button>
+  <Assignment
+    v-if="assigning"
+    :rows="list"
+    @close="assigning = false"
+    @create="creating = true"
+  />
   <CategoryDialog
     v-if="creating"
     parent=""

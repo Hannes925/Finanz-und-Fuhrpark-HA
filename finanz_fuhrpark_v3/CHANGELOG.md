@@ -1,3 +1,9 @@
+# 3.1.16
+
+- Vollständige Kategorien beim Import übernehmen. Fehlende Angaben im Konto Schritt für Schritt zuordnen.
+- Vorhandene offene Buchungen anhand gespeicherter Angaben oder der Originaldatei ergänzen.
+- Spalten mit Beispielwerten auswählen. Eine Zuordnung pro Konto speichern und beim Folgeimport anhand der Überschriften laden.
+
 # 3.1.15
 
 - Neue Buchungen auch ohne Kategoriespalten importieren. Offene Buchungen standardmäßig später zuordnen.

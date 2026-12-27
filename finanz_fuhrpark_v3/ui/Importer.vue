@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import CategorySelection from './CategorySelection.vue';
+import BankColumns from './BankColumns.vue';
 import CategoryFields from './CategoryFields.vue';
 import { catKey, activeCategories, euro, date, type Row, error } from './model';
 import { computed, watch } from 'vue';
@@ -17,14 +18,18 @@ import {
   selected,
 } from './model';
 const props = defineProps<{ kind: string; accountId?: string }>();
-const emit = defineEmits<{ imported: [] }>();
+const emit = defineEmits<{ imported: [open: number] }>();
 const target = ref(
   props.kind === 'tx'
     ? props.accountId || records.accounts[0]?.id
     : selected.value,
 );
 const file = ref<File>();
-const repair = ref(false),
+const config = ref<Row | null>(null);
+watch([file, target], () => (config.value = null));
+const mode = ref('new'),
+  fill = computed(() => mode.value === 'fill'),
+  repair = computed(() => mode.value !== 'new'),
   defer = ref(true);
 const pending = ref<Row[]>([]),
   index = ref(0),
@@ -94,7 +99,7 @@ function reset() {
   choices.value = {};
   index.value = 0;
 }
-watch([file, target, repair, defer], reset);
+watch([file, target, mode, defer, config], reset);
 function cancel() {
   if (
     !busy.value &&
@@ -176,10 +181,12 @@ function apply() {
       return;
     }
     const input = {
+      ...(props.kind === 'tx' ? config.value : {}),
       kind: props.kind,
       file: await fileData(file.value),
       target: target.value,
       repair: repair.value,
+      fill: fill.value,
       defer: !repair.value && defer.value,
       assignments: choices.value,
       approvals: approvals.value,
@@ -206,6 +213,30 @@ function apply() {
       const account = records.accounts.find((a) => a.id === target.value);
       const summary = [
         'Konto „' + account?.name + '“',
+        'Datum: ' +
+          preview.mapping.date +
+          ' · Buchungstext: ' +
+          preview.mapping.name +
+          ' · Betrag: ' +
+          preview.mapping.amount,
+        preview.added +
+          preview.updated -
+          preview.unassigned +
+          ' zugeordnet · ' +
+          preview.unassigned +
+          ' offen',
+        preview.changes.length
+          ? preview.changes.length +
+            ' Unterkategorien anlegen oder freigeben, davon ' +
+            preview.changes.filter((c: Row) => c.reactivated).length +
+            ' bisher gesperrt.'
+          : '',
+        ...preview.changes
+          .slice(0, 6)
+          .map((c: Row) => c.parent + ' / ' + c.name),
+        preview.changes.length > 6
+          ? '… weitere ' + (preview.changes.length - 6)
+          : '',
         'Hauptkategorie: ' +
           (preview.mapping.main || '–') +
           ' · Unterkategorie: ' +
@@ -242,9 +273,11 @@ function apply() {
             ' Gegenbuchungen auf ' +
             preview.destinations.join(', ')
           : '',
-        repair.value
-          ? 'Kategorie und Verwendungszweck vorhandener Treffer ersetzen? Vorher sichern.'
-          : 'Jetzt importieren? Ohne Bank-ID kann ein erneuter Import Duplikate anlegen.',
+        fill.value
+          ? 'Nur fehlende Kategorien ergänzen? Vorhandene Zuordnungen und Verwendungszwecke bleiben erhalten.'
+          : repair.value
+            ? 'Kategorie und Verwendungszweck vorhandener Treffer ersetzen? Vorher sichern.'
+            : 'Jetzt importieren? Ohne Bank-ID kann ein erneuter Import Duplikate anlegen.',
       ];
       if (!confirm(summary.filter(Boolean).join('\n'))) return;
     } else if (!confirm('Datei übernehmen? Vorher eine Sicherung erstellen.'))
@@ -254,7 +287,7 @@ function apply() {
       props.kind === 'tx' ? ['categories', 'accounts', 'tx'] : [props.kind],
     );
     reset();
-    emit('imported');
+    emit('imported', r.unassigned || 0);
     message.value =
       (r.updated || r.added) +
       (repair.value ? ' korrigiert, ' : ' übernommen, ') +
@@ -277,26 +310,33 @@ function apply() {
       </div>
       <template v-if="kind === 'tx'">
         <label
-          >Importmodus<select :disabled="busy" v-model="repair">
-            <option :value="false">Neue Buchungen importieren</option>
-            <option :value="true">Bestehende Buchungen korrigieren</option>
+          >Importmodus<select :disabled="busy" v-model="mode">
+            <option value="new">Neue Buchungen importieren</option>
+            <option value="fill">Nur fehlende Kategorien ergänzen</option>
+            <option value="repair">Bestehende Buchungen korrigieren</option>
           </select></label
         >
-        <p v-if="repair">
+        <p v-if="fill">
+          Originaldatei auswählen und beide Kategoriespalten prüfen. Nur
+          eindeutige Treffer ohne Kategorie werden ergänzt.
+        </p>
+        <p v-else-if="repair">
           Originaldatei auswählen. Nur eindeutige Treffer im Zielkonto werden
           korrigiert. Der Abgleich verwendet die Bank-ID oder Datum, Betrag und
           Buchungstext. Bestehende Umbuchungen werden übersprungen.
         </p>
         <label v-else
           >Offene Kategorien<select v-model="defer" :disabled="busy">
-            <option :value="true">Später zuordnen</option>
+            <option :value="true">
+              Kategorien übernehmen, Rest später zuordnen
+            </option>
             <option :value="false">Vor dem Import prüfen</option>
           </select></label
         >
-        <p v-if="!repair && defer">
-          Bekannte Kategorien werden übernommen. Alle übrigen Buchungen findest
-          du danach im Konto unter „Nicht zugeordnet“. Die Kategoriespalten
-          dürfen fehlen.
+        <p v-if="(!repair && defer) || fill">
+          Vollständige Haupt- und Unterkategorien werden übernommen. Neue werden
+          angelegt, gesperrte wieder freigegeben. Bei fehlenden oder
+          mehrdeutigen Angaben bleibt die Buchung offen.
         </p>
         <p v-else>
           Neue Unterkategorien kannst du gesammelt freigeben. Offene Buchungen
@@ -339,7 +379,18 @@ function apply() {
         accept=".xlsx,.csv"
         @change="file = ($event.target as HTMLInputElement).files?.[0]"
       />
-      <button :disabled="busy || !file" @click="apply">
+      <BankColumns
+        v-if="kind === 'tx' && file"
+        :file="file"
+        :target="target"
+        :repair="repair && !fill"
+        :fill="fill"
+        v-model="config"
+      />
+      <button
+        :disabled="busy || !file || (kind === 'tx' && !config)"
+        @click="apply"
+      >
         {{ kind === 'orders' ? 'Vorschau prüfen' : 'Importieren' }}
       </button>
     </div>

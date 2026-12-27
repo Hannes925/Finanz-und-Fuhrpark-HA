@@ -15,7 +15,7 @@ SCHEMA = {
     "parts": "name oem info price:c aliases variants alternatives:choices cars:*cars screws:*parts stock:n minimum:n unit",
     "freight": "name shipping:c",
     "orders": "name date:d invoice shipping:c discount:c items:lines",
-    "accounts": "name start:d opening:c savings catalog:b",
+    "accounts": "name start:d opening:c savings catalog:b bankColumns",
     "categories": "name parent approved:b",
     "tx": "account:@accounts date:d name amount:c category:@categories note bankId sourceRef importMain importSub",
     "matches": "tx:@tx target:target",
@@ -140,7 +140,7 @@ def normalize(db, k, value, id):
                 )
             else:
                 v = v or ""
-                purpose = k == "tx" and n == "note"
+                purpose = (k == "tx" and n == "note") or (k == "accounts" and n == "bankColumns")
                 check(isinstance(v, str) and len(v) <= (32767 if purpose else 2000))
                 if not purpose:
                     v = v.strip()

@@ -112,13 +112,24 @@ def day(v):
 def load(db, s, k, b):
     key(s, k)
     check(k in HEAD)
+    if k == "tx" and b.get("recover") is True:
+        from bank_import import recover
+        if b.get("preview"):
+            db.execute("SAVEPOINT recovery")
+        result = recover(db,s,b)
+        if b.get("preview"):
+            db.execute("ROLLBACK TO recovery")
+            db.execute("RELEASE recovery")
+        return result
+    offset = b.get("headerRow",1) if k == "tx" else 1
+    check(type(offset) is int and 1 <= offset <= 100, "Kopfzeile zwischen 1 und 100 angeben.")
     buf = un64(b["file"])
     if buf.startswith(b"PK"):
         with zipfile.ZipFile(io.BytesIO(buf)) as z:
             check(sum(i.file_size for i in z.infolist()) <= 32000000, "Datei zu groß.")
         wb = load_workbook(io.BytesIO(buf), read_only=True, data_only=True)
         check(
-            (wb.active.max_column or 0) <= 100 and (wb.active.max_row or 0) <= 50001,
+            (wb.active.max_column or 0) <= (1024 if k=="tx" else 100) and (wb.active.max_row or 0) <= 50000+offset,
             "Tabelle zu groß.",
         )
         table = wb.active.values
@@ -127,10 +138,21 @@ def load(db, s, k, b):
             text = buf.decode("utf-8-sig")
         except UnicodeDecodeError:
             text = buf.decode("cp1252")
-        table = csv.reader(
-            io.StringIO(text, newline=""), delimiter=";" if ";" in text.splitlines()[0] else ",", strict=True
-        )
-    header = [str(c or "").strip().lower() for c in next(table, [])]
+        lines = text.splitlines()
+        check(len(lines)>=offset, "Kopfzeile fehlt.")
+        first = lines[offset-1]
+        delimiter = ";" if ";" in first else ("\t" if "\t" in first else ",")
+        table = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True)
+    for _ in range(offset-1):
+        next(table, None)
+    header = [str(c or "").strip() for c in next(table, [])]
+    if k != "tx":
+        header = [c.lower() for c in header]
+    else:
+        check(any(header) and len(header)<=1024, "Kopfzeile prüfen (maximal 1024 Spalten).")
+        if b.get("inspect") is True:
+            from bank_import import inspect_columns
+            return inspect_columns(db,s,header,table,b)
     check(header, "Leere Datei.")
     if k == "categories":
         from category_catalog import import_pairs

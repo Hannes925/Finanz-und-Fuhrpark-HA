@@ -251,9 +251,9 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
           [-5,note,"24.12.2026","Anderes","follow2","B","Offen"],
           [-4,note,"24.12.2026","","follow3","C","Urlaub"]]
     report=bank(more,defer=True)
-    assert report["added"]==3 and report["unassigned"]==2
+    assert report["added"]==3 and report["unassigned"]==1
     new=get("tx")[-3:]
-    assert new[0]["category"] and not new[1]["category"] and new[1]["importSub"]=="Anderes"
+    assert new[0]["category"] and new[1]["category"] and new[1]["category"]!=new[0]["category"]
     assert new[2]["importMain"]=="Urlaub" and not new[2]["category"]
     api("bulk",changes=new[1:],category=new[0]["category"])
     assert all(x["category"]==new[0]["category"] for x in get("tx")[-3:])
