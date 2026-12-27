@@ -84,7 +84,7 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     before = read()
     summary = load(out.getvalue(), True)
     assert read() == before
-    assert summary == dict(added=2, created=2, positions=21, foreign=1, skipped=0), (
+    assert summary == dict(added=2, created=2, positions=21, foreign=1, skipped=0, grown=[]), (
         summary
     )
     assert load(out.getvalue()) == summary

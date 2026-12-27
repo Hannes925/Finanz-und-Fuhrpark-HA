@@ -16,18 +16,35 @@ const labels: Record<string, string> = {
   main: 'Hauptkategorie',
   sub: 'Unterkategorie',
   id: 'Bank-ID',
+  debit: 'Soll (Ausgang)',
+  credit: 'Haben (Eingang)',
+  payee: 'Empfänger',
+  payer: 'Auftraggeber',
+  memo: 'Notiz',
+  currency: 'Währung',
 };
-const headerRow = ref(1),
-  fields = ref<Record<string, number>>({}),
+// Undefined lets the server find the header row.
+const headerRow = ref<number>(),
+  manual = ref<number>(),
+  refresh = ref(0);
+function choose(row: number) {
+  manual.value = row;
+  refresh.value++;
+}
+const
+   fields = ref<Record<string, number>>({}),
   remember = ref(false);
 const source = ref<Row>(),
   issue = ref(''),
   reading = ref(false),
   expanded = ref(false);
+const split = computed(
+  () => fields.value.debit >= 0 || fields.value.credit >= 0,
+);
 const required = computed(() => [
   'date',
   'name',
-  'amount',
+  ...(split.value ? [] : ['amount']),
   ...(props.repair ? ['note'] : []),
   ...(props.fill ? ['main', 'sub'] : []),
 ]);
@@ -38,16 +55,21 @@ const problem = computed(() => {
   const indices = Object.values(assigned.value);
   if (required.value.some((k) => assigned.value[k] === undefined))
     return 'Bitte alle Pflichtfelder (*) auswählen.';
+  if (split.value && fields.value.amount >= 0)
+    return 'Entweder „Betrag mit Vorzeichen“ oder Soll und Haben auswählen.';
   if (indices.length !== new Set(indices).size)
     return 'Jede Spalte darf nur einmal verwendet werden.';
   return '';
 });
 let task = 0;
+watch([() => props.file, () => props.target], () => (manual.value = undefined), {
+  flush: 'sync',
+});
 watch(
   [
     () => props.file,
     () => props.target,
-    headerRow,
+    refresh,
     () => props.fill,
     () => props.repair,
   ],
@@ -63,9 +85,10 @@ watch(
     reading.value = true;
     try {
       if (
-        !Number.isInteger(headerRow.value) ||
-        headerRow.value < 1 ||
-        headerRow.value > 100
+        manual.value !== undefined &&
+        (!Number.isInteger(manual.value) ||
+          manual.value < 0 ||
+          manual.value > 100)
       )
         throw Error('Kopfzeile zwischen 1 und 100 angeben.');
       const result = await call('import', {
@@ -73,9 +96,10 @@ watch(
         target: props.target,
         file: await fileData(props.file),
         inspect: true,
-        headerRow: headerRow.value,
+        headerRow: manual.value,
       });
       if (!valid || id !== task) return;
+      headerRow.value = result.headerRow;
       fields.value = Object.fromEntries(
         Object.keys(labels).map((k) => [k, result.fields[k] ?? -1]),
       );
@@ -84,6 +108,7 @@ watch(
       expanded.value =
         !!problem.value ||
         (!result.reused &&
+          !result.bank &&
           ((!result.fields.main && result.fields.main !== 0) ||
             result.header.length > 10));
     } catch (e) {
@@ -112,14 +137,24 @@ watch(
 </script>
 <template>
   <div class="stack mapping">
-    <label
+    <b v-if="source?.bank">Export der {{ source.bank }} erkannt</b>
+    <label v-if="headerRow !== 0"
       >Kopfzeile<input
         type="number"
         min="1"
         max="100"
-        v-model.number="headerRow"
+        :value="headerRow"
+        @change="choose(($event.target as HTMLInputElement).valueAsNumber)"
         :disabled="busy"
     /></label>
+    <label class="check"
+      ><input
+        type="checkbox"
+        :checked="headerRow === 0"
+        @change="choose(($event.target as HTMLInputElement).checked ? 0 : 1)"
+        :disabled="busy"
+      />Datei hat keine Kopfzeile</label
+    >
     <small v-if="reading">Spalten werden gelesen …</small>
     <p v-if="issue">{{ issue }}</p>
     <details v-if="source" :open="expanded">
@@ -157,6 +192,10 @@ watch(
       >
     </details>
     <small v-if="source && problem">{{ problem }}</small>
+    <small v-else-if="source && fields.main < 0"
+      >Die Datei enthält keine Kategorien. Regeln werden angewendet, der Rest
+      bleibt zum Zuordnen offen.</small
+    >
     <small v-else-if="source"
       >Kategorien aus {{ source.header[fields.main] || '–' }} /
       {{ source.header[fields.sub] || '–' }}</small

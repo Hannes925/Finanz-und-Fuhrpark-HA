@@ -1,10 +1,13 @@
 """Bank transactions: named columns, one shared category catalog and opt-in repair."""
 
 from collections import defaultdict
-from decimal import Decimal
-import re, json
+from datetime import date
+from itertools import chain, islice
+import hashlib, re, json
+from fastapi import HTTPException
 from vault import check
-from ledger import rows, put, one
+from ledger import rows, put, one, fold, is_saving, savings_target
+from values import cents, day
 
 COLUMNS = {
     "date": ("datum", "date", "buchungsdatum", "buchungstag"),
@@ -12,9 +15,18 @@ COLUMNS = {
     "amount": ("betrag", "betrag eur", "amount", "umsatz", "lastschrift"),
     "main": ("hauptkategorie", "category group", "kategorie"),
     "sub": ("unterkategorie", "subcategory", "category"),
-    "note": ("verwendungszweck", "notes"),
+    "note": ("verwendungszweck", "zahlungsgrund", "belegdaten", "notes"),
     "id": ("id", "bank-id", "buchungs-id"),
+    "debit": ("soll", "belastung", "debit", "ausgang", "soll eur"),
+    "credit": ("haben", "gutschrift", "credit", "eingang", "haben eur"),
+    "payee": ("empfängername", "name empfänger"),
+    "payer": ("auftraggebername", "name auftraggeber"),
+    "memo": ("interne notiz", "notiz"),
+    "currency": ("währung", "currency"),
 }
+# Several of these may occur together. The first alias found is used.
+RANKED = ("name", "note", "main")
+SUMMARY = re.compile(r"\W*(alter |neuer )?(summe|saldo|end\w*saldo|anfangs\w*saldo|kontostand|gesamt|total|umsätze)\b", re.I)
 
 
 def norm(x):
@@ -30,33 +42,136 @@ def detect(header, strict=False):
     for key, aliases in COLUMNS.items():
         names = {column(n) for n in aliases}
         cols = [i for i, h in enumerate(header) if column(h) in names]
-        if len(cols) > 1 and key in ("name", "note", "main"):
-            cols = [i for i in cols if column(header[i]) == column(aliases[0])]
+        if len(cols) > 1 and key in RANKED:
+            best = next(column(n) for n in aliases if any(column(header[i]) == column(n) for i in cols))
+            cols = [i for i in cols if column(header[i]) == best]
             if strict:
                 check(cols, "Mehrdeutige Spalten für " + aliases[0])
         if strict:
             check(len(cols) <= 1, "Doppelte Spalte: " + aliases[0])
         if len(cols) == 1:
             fields[key] = cols[0]
+    if "credit" in fields and "debit" not in fields and "amount" in fields:
+        if column(header[fields["amount"]]) == "lastschrift":
+            fields["debit"] = fields.pop("amount")
+    if "amount" in fields:
+        fields.pop("debit", None)
+        fields.pop("credit", None)
     return fields
 
 
-def inspect_columns(db, s, header, table, body):
+def usable(fields):
+    return {"date", "name"} <= fields.keys() and bool({"amount", "debit", "credit"} & fields.keys())
+
+
+def filled(x):
+    return x is not None and str(x).strip() != ""
+
+
+def is_day(x):
+    if isinstance(x, (int, float)):
+        return False
+    try:
+        return bool(day(x))
+    except Exception:
+        return False
+
+
+def is_money(x):
+    if isinstance(x, (int, float)):
+        return not isinstance(x, bool)
+    return isinstance(x, str) and bool(re.fullmatch(r"\s*[+-]?\s*[\d.]+,\d{2}\s*[+-]?\s*(€|EUR)?\s*", x))
+
+
+def names(row):
+    return [str(c).strip() if c is not None else "" for c in row]
+
+
+def numbered(width):
+    return [f"Spalte {i + 1}" for i in range(width)]
+
+
+def find_header(sample, profile):
+    """Return the 1-based header row, or 0 for files that start with data."""
+    known = set(profile.values())
+    for i, row in enumerate(sample):
+        if known and known <= set(names(row)) or usable(detect(names(row))):
+            return i + 1
+    for i, row in enumerate(sample):
+        if any(map(is_day, row)) and any(map(is_money, row)):
+            width = sum(map(filled, row))
+            before = [j for j in range(i) if sum(map(filled, sample[j])) >= max(3, width - 2)]
+            return before[-1] + 1 if before else 0
+    return 1
+
+
+def open_table(table, offset):
+    if offset == 0:
+        head = list(islice(table, 50))
+        width = max(map(len, head), default=0)
+        header, table = numbered(width), chain(head, table)
+    else:
+        for _ in range(offset - 1):
+            next(table, None)
+        header = names(next(table, []))
+    check(any(header) and len(header) <= 1024, "Kopfzeile prüfen (maximal 1024 Spalten).")
+    return header, table
+
+
+def guess(header, sample):
+    """Suggest columns by content for files without a header."""
+    lines = [r for r in sample if any(map(is_day, r)) and any(map(is_money, r))]
+    if not lines:
+        return {}
+    def share(i, test):
+        return sum(i < len(r) and test(r[i]) for r in lines) / len(lines)
+    columns = range(len(header))
+    dates = [i for i in columns if share(i, is_day) == 1]
+    money = [i for i in columns if i not in dates and share(i, is_money) == 1]
+    def letters(i):
+        return sum(sum(ch.isalpha() for ch in str(r[i] or "")) for r in lines if i < len(r))
+    text = [i for i in columns if i not in dates + money and letters(i) > 3 * len(lines)]
+    fields = {}
+    if dates:
+        fields["date"] = dates[0]
+    if money:
+        fields["amount"] = money[0]
+    if text:
+        fields["name"] = max(text, key=letters)
+    return fields
+
+
+BANK_AUSTRIA = {"buchungsdatum", "valutadatum", "buchungstext", "internenotiz", "betrag", "belegdaten"}
+
+
+def inspect_columns(db, s, table, offset, body):
     account = one(db, s, body["target"], "accounts")
-    fields = detect(header)
     profile = {}
     try:
         profile = json.loads(account.get("bankColumns") or "{}")
     except ValueError:
         pass
-    reused = False
-    if isinstance(profile, dict) and profile and set(profile) <= COLUMNS.keys():
-        if all(isinstance(h, str) and h and header.count(h) == 1 for h in profile.values()):
-            fields = {k: header.index(h) for k, h in profile.items()}
-            reused = True
-    example = next(table, [])
-    return dict(header=header, fields=fields, reused=reused,
+    if not (isinstance(profile, dict) and set(profile) <= COLUMNS.keys()
+            and all(isinstance(h, str) and h for h in profile.values())):
+        profile = {}
+    sample = list(islice(table, 130))
+    check(any(any(map(filled, r)) for r in sample), "Die Datei enthält keine Daten.")
+    if offset is None:
+        offset = find_header(sample[:40], profile)
+    header, rest = open_table(iter(sample), offset)
+    data = [r for r in rest if any(map(filled, r))][:20]
+    fields = detect(header) if offset else guess(header, data)
+    reused = bool(profile) and all(header.count(h) == 1 for h in profile.values())
+    if reused:
+        fields = {k: header.index(h) for k, h in profile.items()}
+    example = next((r for r in data if any(map(is_day, r))), data[0] if data else [])
+    bank = "Bank Austria" if BANK_AUSTRIA <= {column(h) for h in header} else ""
+    return dict(header=header, headerRow=offset, fields=fields, reused=reused, bank=bank,
                 example=[str(x)[:120] if x is not None else "" for x in example[:len(header)]])
+
+
+def fold_lines(x):
+    return " ".join(x.split())[:200]
 
 
 class ImportedCategories:
@@ -87,6 +202,62 @@ class ImportedCategories:
         return saved["id"]
 
 
+def bookable(db, s, category, account):
+    """Savings need a target account. Without one the entry stays open."""
+    if not is_saving(one(db, s, category, "categories")):
+        return True
+    try:
+        savings_target(rows(db, s, "accounts"), account)
+        return True
+    except HTTPException:
+        return False
+
+
+def import_key(day, amount, name):
+    return hashlib.sha256(f"{day}|{amount}|{fold(name)}".encode()).hexdigest()[:32]
+
+
+def days_apart(a, b):
+    return abs((date.fromisoformat(a) - date.fromisoformat(b)).days)
+
+
+class Known:
+    """Find repeated rows. Each stored entry explains one row of the file only."""
+
+    def __init__(self, transactions, account):
+        self.refs = defaultdict(set)
+        self.keys = defaultdict(list)
+        self.pairs = defaultdict(list)
+        for t in transactions:
+            if t["account"] != account:
+                continue
+            ref = t.get("sourceRef") or t["bankId"]
+            pair = ref.startswith("pair:")
+            if ref and not pair:
+                self.refs[ref].add((t["date"], t["amount"]))
+            if pair and not t.get("importKey"):
+                self.pairs[t["amount"]].append(t["date"])
+            else:
+                key = t.get("importKey") or import_key(t["date"], t["amount"], t["name"])
+                self.keys[key].append("" if pair else ref)
+
+    def repeated(self, ref, signature, key):
+        day, amount, _ = signature
+        if ref and (day, amount) in self.refs[ref]:
+            return "id"
+        stored = self.keys[key]
+        # Two different bank IDs are two different bookings.
+        match = next((r for r in stored if not (ref and r)), None)
+        if match is not None:
+            stored.remove(match)
+            return "content"
+        near = [d for d in self.pairs[amount] if days_apart(d, day) <= 3]
+        if near:
+            self.pairs[amount].remove(min(near, key=lambda d: days_apart(d, day)))
+            return "pair"
+        return ""
+
+
 def recover(db, s, body):
     account = one(db, s, body["target"], "accounts")
     auto = ImportedCategories(db, s)
@@ -95,7 +266,7 @@ def recover(db, s, body):
         if t["account"] != account["id"] or t["category"] or t["bankId"].startswith("pair:"):
             continue
         category = auto.resolve(db, s, t.get("importMain"), t.get("importSub"))
-        if not category:
+        if not category or not bookable(db, s, category, account["id"]):
             remaining += 1
             continue
         saved = put(db, s, "tx", dict(t, category=category))
@@ -104,7 +275,7 @@ def recover(db, s, body):
     return dict(updated=updated, transfers=transfers, remaining=remaining, changes=auto.changes)
 
 
-def import_bank(db, s, header, table, body, day, num):
+def import_bank(db, s, header, table, body):
     fields = body.get("columns")
     if fields is None:
         fields = detect(header, True)
@@ -113,10 +284,9 @@ def import_bank(db, s, header, table, body, day, num):
               all(type(i) is int and 0 <= i < len(header) for i in fields.values()) and
               len(set(fields.values())) == len(fields), "Spalten müssen eindeutig zugeordnet sein.")
         check(body.get("header") == header, "Spalten haben sich geändert. Bitte neu einlesen.")
-    check(
-        {"date", "name", "amount"} <= fields.keys(),
-        "Datum, Buchungstext und Betrag prüfen.",
-    )
+    check(usable(fields), "Datum, Buchungstext und Betrag prüfen.")
+    check(not ("amount" in fields and {"debit", "credit"} & fields.keys()),
+          "Entweder Betrag oder Soll und Haben auswählen.")
     repair = body.get("repair") is True
     fill = repair and body.get("fill") is True
     if fill:
@@ -142,6 +312,10 @@ def import_bank(db, s, header, table, body, day, num):
         if ref:
             ids[ref].append(t)
         by_data[(t["date"], t["amount"], t["name"])].append(t)
+    known = Known(transactions, account["id"])
+    keep = body.get("keep", [])
+    check(isinstance(keep, list) and all(type(i) is int for i in keep), "Auswahl prüfen.")
+    keep = set(keep)
     auto = ImportedCategories(db, s)
     categories = defaultdict(list)
     catalog, parents = auto.catalog, auto.parents
@@ -170,6 +344,22 @@ def import_bank(db, s, header, table, body, day, num):
         categories[pair].append(saved["id"])
         auto.catalog[pair] = [saved]
         active[f"draft:{j}"] = saved["id"]
+    # The longest matching text decides. Equally long rules for different categories do not apply.
+    rules = sorted(((fold(r["name"]), r["category"]) for r in rows(db, s, "rules")
+                    if r["category"] in active), key=lambda r: -len(r[0]))
+
+    def ruled(text):
+        hits = [r for r in rules if r[0] in text]
+        best = {c for t, c in hits if len(t) == len(hits[0][0])}
+        return best.pop() if len(best) == 1 else ""
+
+    fits = {}
+
+    def usable_category(category):
+        if category not in fits:
+            fits[category] = bookable(db, s, category, account["id"])
+        return fits[category]
+
     suggestions = {}
     choices = body.get("assignments", {})
     check(isinstance(choices, dict), "Zuordnungen prüfen.")
@@ -180,9 +370,11 @@ def import_bank(db, s, header, table, body, day, num):
     mapping = {k: header[i] for k, i in fields.items()}
 
     defer = body.get("defer") is True and not repair
-    added = updated = skipped = transfers = unassigned = 0
+    added = updated = skipped = transfers = unassigned = automatic = savings_open = 0
+    ignored = []
+    optional = {fields[k] for k in fields if k in
+                ("main", "sub", "payee", "payer", "memo", "currency", "debit", "credit")}
     used = set()
-    seen = set()
     destinations = set()
     start = body.get("headerRow", 1)
     for i, row in enumerate(table, start + 1):
@@ -199,34 +391,61 @@ def import_bank(db, s, header, table, body, day, num):
         def text(key):
             return str(raw(key)).strip()
 
+        def value_of_row():
+            if "amount" in fields:
+                return cents(raw("amount"))
+            return abs(cents(raw("credit"))) - abs(cents(raw("debit")))
+
+        # Totals and notes around the bookings have no date.
+        if not is_day(raw("date")) and not isinstance(raw("date"), (int, float)):
+            first = next(str(x) for x in row if filled(x))
+            has_amount = any(filled(raw(k)) for k in ("amount", "debit", "credit"))
+            if SUMMARY.match(first) or (not has_amount and sum(map(filled, row)) <= 2):
+                ignored.append(i)
+                continue
+
         try:
             check(
-                len(row) <= len(header) and len(row) > max(j for k, j in fields.items() if k not in ("main", "sub")),
+                not any(map(filled, row[len(header):])) and len(row) > max(set(fields.values()) - optional),
                 "Spaltenzahl stimmt nicht. Texte mit Trennzeichen in Anführungszeichen setzen.",
             )
             ref = text("id")
             check(not ref.startswith("pair:"), "Ungültige Bankreferenz.")
-            if not repair and ref and (ref in ids or ref in seen):
-                skipped += 1
-                continue
-            seen.add(ref)
-            cents = Decimal(str(num(raw("amount")))) * 100
-            check(cents == int(cents) and cents != 0, "Betrag prüfen.")
-            signature = (day(raw("date")), int(cents), text("name"))
+            check(text("currency").upper() in ("", "EUR", "€"),
+                  "Fremdwährung " + text("currency")[:10] + " wird nicht unterstützt.")
+            amount = value_of_row()
+            check(amount != 0, "Betrag fehlt oder ist 0.")
+            check(text("name") or not repair, "Buchungstext fehlt.")
+            # Some banks leave the text empty and only fill in the details.
+            label = text("name") or fold_lines(text("payee") or text("payer") or text("note"))
+            check(label, "Buchungstext fehlt.")
+            signature = (day(raw("date")), amount, label)
+            note = str(raw("note"))
+            for field, title in (("payee", "Empfänger"), ("payer", "Auftraggeber"), ("memo", "Notiz")):
+                other = {"payee": amount > 0, "payer": amount < 0}.get(field)  # the own name
+                if not other and text(field) and fold(text(field)) not in fold(label + " " + note):
+                    note += ("\n" if note else "") + title + ": " + text(field)
             value = dict(
                 date=signature[0],
                 amount=signature[1],
                 name=signature[2],
                 account=account["id"],
                 bankId=ref,
+                importKey=import_key(*signature),
             )
-            if not repair and any(
-                t["bankId"].startswith("pair:") and t["note"] == str(raw("note"))
-                for t in by_data.get(signature, ())
-            ):
-                duplicates.append(i)
-                skipped += 1
-                continue
+            if not repair:
+                reason = known.repeated(ref, signature, value["importKey"])
+                if reason == "id":
+                    skipped += 1
+                    continue
+                if reason:
+                    duplicates.append(dict(row=i, date=signature[0], amount=amount, name=label,
+                                           note=note[:300], reason=reason))
+                    if i not in keep:
+                        skipped += 1
+                        continue
+                if ref:
+                    known.refs[ref].add(signature[:2])
             if repair:
                 matches = ids[ref] if ref else by_data[signature]
                 if not matches:
@@ -251,7 +470,8 @@ def import_bank(db, s, header, table, body, day, num):
                     skipped += 1
                     continue
             if not fill:
-                value["note"] = str(raw("note"))
+                value["note"] = note
+            rule = "" if repair or text("main") and text("sub") else ruled(fold(label + " " + note))
             candidates = categories.get((norm(text("main")), norm(text("sub"))), [])
             key = str(i)
             if len(candidates) == 1:
@@ -261,6 +481,9 @@ def import_bank(db, s, header, table, body, day, num):
                       "Ungültige Zuordnung. Bitte Vorschau neu starten.")
                 value["category"] = active[choices[key]]
                 remaining.remove(key)
+            elif rule:
+                value["category"] = rule
+                automatic += 1
             elif defer or fill:
                 category = auto.resolve(db, s, raw("main"), raw("sub"))
                 if category:
@@ -289,6 +512,10 @@ def import_bank(db, s, header, table, body, day, num):
                                    name=signature[2], date=signature[0],
                                    amount=signature[1], note=value["note"]))
                 continue
+            if defer and value["category"] and not usable_category(value["category"]):
+                value.update(category="", importMain="Sparen", importSub="Sparen")
+                unassigned += 1
+                savings_open += 1
             saved = put(db, s, "tx", value, allow_unassigned=defer)
             if saved["bankId"].startswith("pair:"):
                 transfers += 1
@@ -304,7 +531,7 @@ def import_bank(db, s, header, table, body, day, num):
                 f"Zeile {i}: " + getattr(exc, "detail", "Werte und Spalten prüfen."),
             )
     check(not remaining, "Zuordnungen geändert. Bitte Vorschau neu starten.")
-    check(added + updated + skipped or issues, "Keine Datensätze gefunden.")
+    check(added + updated + skipped or issues, "Keine Buchungen gefunden. Spalten und Kopfzeile prüfen.")
     check(not approvals or added + updated or issues, "Keine passenden Buchungen für die Freigabe.")
     return dict(
         added=added, unassigned=unassigned,
@@ -313,7 +540,10 @@ def import_bank(db, s, header, table, body, day, num):
         created=[], issues=issues, suggestions=list(suggestions.values()),
         mapping=mapping, changes=auto.changes,
         ambiguous=uncertain,
-        paired=duplicates,
+        duplicates=duplicates,
+        ignored=ignored,
+        automatic=automatic,
+        savingsOpen=savings_open,
         transfers=transfers,
         destinations=sorted(destinations),
     )

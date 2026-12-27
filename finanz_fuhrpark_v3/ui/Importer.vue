@@ -2,7 +2,15 @@
 import CategorySelection from './CategorySelection.vue';
 import BankColumns from './BankColumns.vue';
 import CategoryFields from './CategoryFields.vue';
-import { catKey, activeCategories, euro, date, type Row, error } from './model';
+import {
+  catKey,
+  activeCategories,
+  euro,
+  fmt,
+  date,
+  type Row,
+  error,
+} from './model';
 import { computed, watch } from 'vue';
 import { onBack } from './back';
 import { ref } from 'vue';
@@ -39,6 +47,18 @@ const proposing = ref(false),
   reviewed = ref(false),
   suggestions = ref<Row[]>([]),
   selection = ref<number[]>([]);
+const doubles = ref<Row[]>([]),
+  keep = ref<number[]>([]),
+  checkedDoubles = ref(false);
+const reasons: Record<string, string> = {
+  content: 'Gleiches Datum, gleicher Betrag und Text',
+  pair: 'Passt zu einer vorhandenen Umbuchung',
+};
+function confirmDoubles() {
+  checkedDoubles.value = true;
+  doubles.value = [];
+  apply();
+}
 const manualParent = ref(''),
   manualSub = ref('');
 const approvals = computed(() => {
@@ -90,7 +110,9 @@ function proceed() {
   apply();
 }
 function reset() {
-  proposing.value = reviewed.value = false;
+  proposing.value = reviewed.value = checkedDoubles.value = false;
+  doubles.value = [];
+  keep.value = [];
   suggestions.value = [];
   selection.value = [];
   manualParent.value = manualSub.value = '';
@@ -109,6 +131,10 @@ function cancel() {
     reset();
 }
 onBack(() => {
+  if (doubles.value.length) {
+    if (!busy.value) reset();
+    return true;
+  }
   if (proposing.value) {
     cancel();
     return true;
@@ -162,10 +188,15 @@ function apply() {
         r.skipped +
         (r.skipped === 1
           ? ' bereits vorhandene Bestellung'
-          : ' bereits vorhandene Bestellungen');
+          : ' bereits vorhandene Bestellungen') +
+        (r.grown.length
+          ? '\n\nIn der Datei stehen mehr Positionen als gespeichert. Bitte dort selbst ergänzen: ' +
+            r.grown.slice(0, 10).join(', ')
+          : '');
       const preview = await call('import', { ...input, preview: true });
       if (!preview.added) {
-        message.value = summary(preview);
+        if (preview.grown.length) error.value = summary(preview);
+        else message.value = summary(preview);
         return;
       }
       if (
@@ -190,9 +221,14 @@ function apply() {
       defer: !repair.value && defer.value,
       assignments: choices.value,
       approvals: approvals.value,
+      keep: keep.value,
     };
     if (props.kind === 'tx') {
       const preview = await call('import', { ...input, preview: true });
+      if (preview.duplicates.length && !checkedDoubles.value) {
+        doubles.value = preview.duplicates;
+        return;
+      }
       if (
         !reviewed.value &&
         preview.issues.length &&
@@ -208,6 +244,11 @@ function apply() {
         pending.value = preview.issues;
         index.value = 0;
         lastActive = Date.now();
+        return;
+      }
+      if (!preview.added && !preview.updated) {
+        reset();
+        message.value = 'Keine neuen Buchungen in der Datei.';
         return;
       }
       const account = records.accounts.find((a) => a.id === target.value);
@@ -249,10 +290,23 @@ function apply() {
             (preview.ambiguous.length > 20 ? ' …' : '') +
             ')'
           : '',
-        preview.paired.length
-          ? 'Bereits als Umbuchung erfasst (Zeilen ' +
-            preview.paired.slice(0, 20).join(', ') +
+        preview.duplicates.length
+          ? preview.duplicates.length +
+            ' mögliche Dubletten, davon ' +
+            keep.value.length +
+            ' trotzdem übernommen'
+          : '',
+        preview.ignored.length
+          ? 'Summen- und Hinweiszeilen ausgelassen (Zeilen ' +
+            preview.ignored.slice(0, 20).join(', ') +
             ')'
+          : '',
+        preview.automatic
+          ? preview.automatic + ' durch Regeln zugeordnet'
+          : '',
+        preview.savingsOpen
+          ? preview.savingsOpen +
+            ' mit „Sparen“ bleiben offen, weil kein Sparkonto festgelegt ist'
           : '',
         preview.added +
           ' neue Buchungen · ' +
@@ -277,11 +331,32 @@ function apply() {
           ? 'Nur fehlende Kategorien ergänzen? Vorhandene Zuordnungen und Verwendungszwecke bleiben erhalten.'
           : repair.value
             ? 'Kategorie und Verwendungszweck vorhandener Treffer ersetzen? Vorher sichern.'
-            : 'Jetzt importieren? Ohne Bank-ID kann ein erneuter Import Duplikate anlegen.',
+            : 'Jetzt importieren?',
       ];
       if (!confirm(summary.filter(Boolean).join('\n'))) return;
-    } else if (!confirm('Datei übernehmen? Vorher eine Sicherung erstellen.'))
-      return;
+    } else {
+      const p = await call('import', { ...input, preview: true });
+      if (!p.added) {
+        message.value = 'Alle ' + p.skipped + ' Zeilen sind bereits vorhanden.';
+        return;
+      }
+      const summary =
+        props.kind === 'fuel'
+          ? [
+              p.added + ' neue Tankungen · ' + p.skipped + ' bereits vorhanden',
+              date(p.dates[0]) + ' bis ' + date(p.dates[1]),
+              'Kilometerstand ' + fmt(p.km[0]) + ' bis ' + fmt(p.km[1]) + ' km',
+              'Tankkosten gesamt ' + euro(p.value),
+            ]
+          : [
+              p.added +
+                ' neue Ersatzteile · ' +
+                p.skipped +
+                ' bereits vorhanden',
+              'Lagerwert ' + euro(p.value),
+            ];
+      if (!confirm(summary.join('\n') + '\n\nDatei übernehmen?')) return;
+    }
     const r = await call('import', input);
     await load(
       props.kind === 'tx' ? ['categories', 'accounts', 'tx'] : [props.kind],
@@ -397,6 +472,54 @@ function apply() {
   </component>
   <div
     class="overlay"
+    v-if="doubles.length"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Mögliche Dubletten"
+  >
+    <div class="sheet">
+      <h2>Mögliche Dubletten</h2>
+      <small
+        >{{ doubles.length }} Buchungen sind vermutlich schon vorhanden und
+        werden ausgelassen. Markiere nur jene, die du trotzdem übernehmen
+        willst.</small
+      >
+      <div class="list doubles">
+        <label v-for="t in doubles.slice(0, 300)" :key="t.row" class="check">
+          <input
+            type="checkbox"
+            v-model="keep"
+            :value="t.row"
+            :disabled="busy"
+          />
+          <span
+            ><strong>{{ t.name }}</strong
+            ><small
+              >Zeile {{ t.row }} · {{ date(t.date) }} ·
+              {{ euro(t.amount) }}</small
+            ><small>{{ reasons[t.reason] }}</small></span
+          >
+        </label>
+      </div>
+      <small v-if="doubles.length > 300"
+        >Die ersten 300 werden angezeigt. Auch die übrigen werden
+        ausgelassen.</small
+      >
+      <div class="line">
+        <button type="button" :disabled="busy" @click="reset">Abbrechen</button>
+        <button
+          type="button"
+          class="primary"
+          :disabled="busy"
+          @click="confirmDoubles"
+        >
+          Weiter
+        </button>
+      </div>
+    </div>
+  </div>
+  <div
+    class="overlay"
     v-if="proposing"
     role="dialog"
     aria-modal="true"
@@ -494,3 +617,19 @@ function apply() {
     </form>
   </div>
 </template>
+<style scoped>
+.doubles {
+  max-height: 50dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.doubles label {
+  padding: 8px;
+}
+.doubles small {
+  display: block;
+}
+.doubles input {
+  flex-shrink: 0;
+}
+</style>

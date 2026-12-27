@@ -1,12 +1,10 @@
 import os, io, csv, re, zipfile
-from datetime import datetime, date
-from decimal import Decimal
 from openpyxl import Workbook, load_workbook
-from openpyxl.utils.datetime import from_excel
 from vault import b64, un64, derive, seal, unpack, check
 from ledger import rows, put, FIELDS, FIN, key
 
-from order_import import HEADER, import_orders
+from order_import import HEADER, code, import_orders
+from values import day, decimal
 
 HEAD = {
     "categories": "Hauptkategorie;Unterkategorie",
@@ -31,6 +29,7 @@ def restore(db, s, obj, pw):
     check(obj.get("format") == "ff31", "Nur Sicherungen aus 3.1 sind kompatibel.")
     d = unpack(derive(pw, un64(obj["salt"])), un64(obj["data"]), "ff31")
     d.setdefault("freight", [])  # Sicherungen bis 3.1.6
+    d.setdefault("rules", [])  # Sicherungen bis 3.1.16
     check(set(d) == set(FIELDS))
     for k in [
         "freight",
@@ -38,6 +37,7 @@ def restore(db, s, obj, pw):
         "cars",
         "accounts",
         "categories",
+        "rules",
         "parts",
         "fuel",
         "service",
@@ -87,26 +87,38 @@ def template(kind, fmt):
     return x.getvalue()
 
 
-def num(s):
-    if isinstance(s, (float, int)):
-        return float(s)
-    t = str(s or 0).strip().replace("€", "").replace(" ", "").replace("\u00a0", "")
-    if "," in t:
-        t = t.replace(".", "").replace(",", ".")
-    return float(t)
+def text_table(buf):
+    if buf.startswith((b"\xff\xfe", b"\xfe\xff")):
+        text = buf.decode("utf-16")
+    elif buf[:200].count(0) > len(buf[:200]) // 4:
+        text = buf.decode("utf-16-le" if buf[1:2] == b"\0" else "utf-16-be")
+    else:
+        try:
+            text = buf.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = buf.decode("cp1252", "replace")
+    head = text[:20000]
+    # The separator that splits the most lines wins. Commas also occur in amounts.
+    lines = [x for x in head.splitlines()[:30] if x.strip()]
+    score = {d: sum(d in x for x in lines) for d in ";\t,"}
+    delimiter = max(";\t,", key=lambda d: (score[d], d != ","))
+    if delimiter == "," and any(score[d] >= len(lines) / 2 for d in ";\t"):
+        delimiter = max(";\t", key=score.get)
+    try:
+        yield from csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True)
+    except csv.Error:
+        check(False, "CSV-Datei ist beschädigt. Anführungszeichen prüfen.")
 
 
-def day(v):
-    if isinstance(v, (int, float)):
-        v = from_excel(v)
-    if isinstance(v, datetime):
-        v = v.date()
-    if isinstance(v, date):
-        return v.isoformat()
-    t = str(v).strip()
-    if "." in t:
-        return datetime.strptime(t, "%d.%m.%Y").date().isoformat()
-    return date.fromisoformat(t).isoformat()
+def previewed(db, on, fn):
+    """Run an import completely, then undo it for a preview."""
+    if not on:
+        return fn()
+    db.execute("SAVEPOINT preview")
+    result = fn()
+    db.execute("ROLLBACK TO preview")
+    db.execute("RELEASE preview")
+    return result
 
 
 def load(db, s, k, b):
@@ -114,66 +126,51 @@ def load(db, s, k, b):
     check(k in HEAD)
     if k == "tx" and b.get("recover") is True:
         from bank_import import recover
-        if b.get("preview"):
-            db.execute("SAVEPOINT recovery")
-        result = recover(db,s,b)
-        if b.get("preview"):
-            db.execute("ROLLBACK TO recovery")
-            db.execute("RELEASE recovery")
-        return result
-    offset = b.get("headerRow",1) if k == "tx" else 1
-    check(type(offset) is int and 1 <= offset <= 100, "Kopfzeile zwischen 1 und 100 angeben.")
+        return previewed(db, b.get("preview"), lambda: recover(db, s, b))
+    inspecting = k == "tx" and b.get("inspect") is True
+    offset = b.get("headerRow", None if inspecting else 1) if k == "tx" else 1
+    check(offset is None or type(offset) is int and 0 <= offset <= 100,
+          "Kopfzeile zwischen 1 und 100 angeben.")
     buf = un64(b["file"])
+    check(buf, "Die Datei ist leer.")
     if buf.startswith(b"PK"):
         with zipfile.ZipFile(io.BytesIO(buf)) as z:
             check(sum(i.file_size for i in z.infolist()) <= 32000000, "Datei zu groß.")
         wb = load_workbook(io.BytesIO(buf), read_only=True, data_only=True)
         check(
-            (wb.active.max_column or 0) <= (1024 if k=="tx" else 100) and (wb.active.max_row or 0) <= 50000+offset,
+            (wb.active.max_column or 0) <= (1024 if k == "tx" else 100)
+            and (wb.active.max_row or 0) <= 50000 + (offset or 100),
             "Tabelle zu groß.",
         )
-        table = wb.active.values
+        table = iter(wb.active.values)
     else:
-        try:
-            text = buf.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            text = buf.decode("cp1252")
-        lines = text.splitlines()
-        check(len(lines)>=offset, "Kopfzeile fehlt.")
-        first = lines[offset-1]
-        delimiter = ";" if ";" in first else ("\t" if "\t" in first else ",")
-        table = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True)
-    for _ in range(offset-1):
-        next(table, None)
-    header = [str(c or "").strip() for c in next(table, [])]
-    if k != "tx":
-        header = [c.lower() for c in header]
-    else:
-        check(any(header) and len(header)<=1024, "Kopfzeile prüfen (maximal 1024 Spalten).")
-        if b.get("inspect") is True:
-            from bank_import import inspect_columns
-            return inspect_columns(db,s,header,table,b)
-    check(header, "Leere Datei.")
+        table = text_table(buf)
+    if k == "tx":
+        from bank_import import import_bank, inspect_columns, open_table
+        if inspecting:
+            return inspect_columns(db, s, table, offset, b)
+        header, table = open_table(table, offset)
+        return previewed(db, b.get("preview"), lambda: import_bank(db, s, header, table, b))
+    header = [str(c or "").strip().lower() for c in next(table, [])]
+    check(any(header), "Leere Datei.")
     if k == "categories":
         from category_catalog import import_pairs
         return import_pairs(db, s, header, table, b)
     if k == "orders":
-        if b.get("preview"):
-            db.execute("SAVEPOINT order_preview")
-        result = import_orders(db, s, header, table, day)
-        if b.get("preview"):
-            db.execute("ROLLBACK TO order_preview")
-            db.execute("RELEASE order_preview")
-        return result
-    if k == "tx":
-        from bank_import import import_bank
-        if b.get("preview"):
-            db.execute("SAVEPOINT bank_preview")
-        result = import_bank(db, s, header, table, b, day, num)
-        if b.get("preview"):
-            db.execute("ROLLBACK TO bank_preview")
-            db.execute("RELEASE bank_preview")
-        return result
+        return previewed(db, b.get("preview"), lambda: import_orders(db, s, header, table))
+    return previewed(db, b.get("preview"), lambda: import_simple(db, s, k, b, header, table))
+
+
+NEEDED = {
+    "fuel": [("datum",), ("kilometerstand", "km"), ("liter",), ("literpreis eur", "literpreis")],
+    "parts": [("bezeichnung",)],
+}
+
+
+def import_simple(db, s, k, b, header, table):
+    missing = [n[0].capitalize() for n in NEEDED[k] if not set(n) & set(header)]
+    check(not missing, "Spalte fehlt: " + ", ".join(missing) + ". Bitte die Vorlage verwenden.")
+    dates, readings, value = [], [], 0
     cars = {}
     seen = set()
     if k == "parts":
@@ -181,9 +178,9 @@ def load(db, s, k, b):
             name = c["name"].casefold()
             cars[name] = c["id"] if name not in cars else None
         existing = rows(db, s, k)
-        seen = {p["oem"].casefold() for p in existing if p["oem"]}
+        seen = {code(p["oem"]) for p in existing if p["oem"]}
         variants = {
-            (a["maker"].casefold(), a["number"].casefold())
+            (code(a["maker"]), code(a["number"]))
             for p in existing for a in p.get("alternatives", [])
             if a["maker"] and a["number"]
         }
@@ -203,36 +200,43 @@ def load(db, s, k, b):
                     return str(line[name]).strip()
             return ""
 
+        def cell(*names):
+            """Keep Excel numbers as they are. Only text needs interpretation."""
+            return next((line[n] for n in names if line.get(n) not in (None, "")), "")
+
         try:
             if k == "fuel":
                 flag = col("voll getankt", "vollgetankt").lower()
                 check(
-                    flag in ("", "ja", "nein", "true", "false", "1", "0", "x"),
+                    flag in ("", "ja", "nein", "true", "false", "1", "0", "x", "voll", "teil"),
                     "Voll getankt prüfen.",
                 )
                 v = dict(
-                    date=day(line["datum"]),
+                    date=day(cell("datum")),
                     car=b["target"],
-                    km=num(col("kilometerstand", "km")),
-                    litres=num(col("liter")),
-                    rate=num(col("literpreis eur", "literpreis")),
-                    full=flag in ("ja", "true", "1", "x"),
+                    km=float(decimal(cell("kilometerstand", "km"))),
+                    litres=float(decimal(cell("liter"), "decimal")),
+                    rate=float(decimal(cell("literpreis eur", "literpreis"), "decimal")),
+                    full=flag in ("ja", "true", "1", "x", "voll"),
                     note=col("wartung"),
-                    trip=num(col("strecke")),
+                    trip=float(decimal(cell("strecke"))),
                 )
                 event = (v["car"], v["date"], v["km"], v["litres"])
                 if event in seen:
                     skipped += 1
                     continue
                 seen.add(event)
+                dates.append(v["date"])
+                readings.append(v["km"])
+                value += round(v["litres"] * v["rate"] * 100)
             if k == "parts":
                 oem = col("teilenummer", "oem")
-                pair = (col("hersteller").casefold(), col("zubehörnummer").casefold())
-                if oem.casefold() in seen or (not oem and pair in variants):
+                pair = (code(col("hersteller")), code(col("zubehörnummer")))
+                if code(oem) in seen or (not oem and pair in variants):
                     skipped += 1
                     continue
-                if oem:
-                    seen.add(oem.casefold())
+                if code(oem):
+                    seen.add(code(oem))
                 if all(pair):
                     variants.add(pair)
                 names = [
@@ -250,9 +254,9 @@ def load(db, s, k, b):
                     alternatives=[dict(maker=col("hersteller"), number=col("zubehörnummer"))],
                     aliases=col("vergleichsnummern"),
                     cars=[cars[n] for n in names],
-                    stock=num(col("lagerbestand")),
+                    stock=float(decimal(cell("lagerbestand"), "ask")),
                     unit="Stk.",
-                    price=round(num(col("einzelpreis")) * 100),
+                    price=round(decimal(cell("einzelpreis")) * 100),
                     info=" · ".join(
                         col(x)
                         for x in [
@@ -266,7 +270,8 @@ def load(db, s, k, b):
                         if col(x)
                     ),
                 )
-            put(db, s, k, v)
+                value += round(v["stock"] * v["price"])
+            put(db, s, k, v, k == "parts")  # Duplicates were checked above.
             added += 1
         except Exception as e:
             check(
@@ -277,4 +282,7 @@ def load(db, s, k, b):
                 + getattr(e, "detail", "Werte und Spalten prüfen."),
             )
     check(added + skipped > 0, "Keine Datensätze gefunden.")
-    return {"added": added, "skipped": skipped}
+    result = {"added": added, "skipped": skipped, "value": value}
+    if dates:
+        result.update(dates=[min(dates), max(dates)], km=[min(readings), max(readings)])
+    return result

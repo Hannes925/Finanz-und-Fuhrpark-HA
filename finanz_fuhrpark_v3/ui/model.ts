@@ -9,7 +9,7 @@ export const fleet = [
   'orders',
   'freight',
 ];
-export const finance = ['accounts', 'tx', 'categories', 'matches'];
+export const finance = ['accounts', 'tx', 'categories', 'matches', 'rules'];
 export const records = shallowReactive<Record<string, Row[]>>(
   Object.fromEntries([...fleet, ...finance].map((k) => [k, []])),
 );
@@ -366,3 +366,106 @@ export const activeCategories = computed(() =>
 export const byCategory = computed(
   () => new Map(activeCategories.value.map((c) => [c.id, c])),
 );
+// Locked categories are refused for new bookings but still count in reports.
+export const completeCategories = computed(
+  () =>
+    new Map(
+      records.categories
+        .filter((c) => c.parent?.trim() && c.name?.trim())
+        .map((c) => [c.id, c]),
+    ),
+);
+
+const noise = new Set(
+  'um am uhr nr vom bis pk bankcard karte eur sagt danke at'.split(' '),
+);
+/** Reduce a booking text to the merchant: no dates, card or branch numbers. */
+export function merchant(t: Row) {
+  const payee =
+    /^(?:Empfänger|Auftraggeber): (.+)$/m.exec(t.note || '')?.[1] || '';
+  const words = (t.name + ' ' + payee)
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+  const kept = words.filter(
+    (w, i) =>
+      !noise.has(w) &&
+      (!/\d/.test(w) || (i === 0 && /\p{L}/u.test(w))) &&
+      w.length > 1,
+  );
+  return kept.length ? [...new Set(kept)].join(' ') : catKey(t.name);
+}
+const learned = computed(() => {
+  const map = new Map<string, Map<string, number>>();
+  for (const t of records.tx) {
+    if (!byCategory.value.has(t.category)) continue;
+    const key = Math.sign(t.amount) + merchant(t);
+    const counts = map.get(key) ?? new Map<string, number>();
+    map.set(key, counts);
+    counts.set(t.category, (counts.get(t.category) || 0) + 1);
+  }
+  return map;
+});
+/** Category used most often for the same merchant, if it is a clear majority. */
+export function suggestion(t: Row) {
+  const counts = learned.value.get(Math.sign(t.amount) + merchant(t));
+  if (!counts) return undefined;
+  const [best] = [...counts].sort((a, b) => b[1] - a[1]);
+  const total = [...counts.values()].reduce((a, b) => a + b, 0);
+  return best[1] / total > 0.5
+    ? { category: best[0], count: best[1] }
+    : undefined;
+}
+
+/** Amazon order numbers help to look up what was bought. */
+export const orderNumber = (t: Row) =>
+  /\b[0-9D]\d{2}-\d{7}-\d{7}\b/.exec(t.name + ' ' + t.note)?.[0] || '';
+
+/** Services due within 2,000 km or 30 days. A newer entry replaces the old one. */
+export function dueServices(car: string, at: number) {
+  const latest = new Map<string, Row>();
+  for (const s of records.service)
+    if (s.car === car) {
+      const key = catKey(s.name),
+        old = latest.get(key);
+      if (!old || s.date > old.date) latest.set(key, s);
+    }
+  const soon = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  return [...latest.values()].flatMap((s) => {
+    const parts = [];
+    let overdue = false;
+    if (s.nextKm && s.nextKm - at < 2000) {
+      const rest = s.nextKm - at;
+      overdue = rest <= 0;
+      parts.push(
+        rest > 0
+          ? 'noch ' + fmt(rest) + ' km'
+          : rest
+            ? fmt(-rest) + ' km überzogen'
+            : 'jetzt fällig',
+      );
+    }
+    if (s.next && s.next <= soon) {
+      overdue ||= s.next <= today();
+      parts.push('Termin ' + date(s.next));
+    }
+    return parts.length
+      ? [{ id: s.id, text: s.name + ' · ' + parts.join(' · '), overdue }]
+      : [];
+  });
+}
+
+/** Distance covered by each refuelling, preferably from the odometer. */
+export function distance(car: string, year = '') {
+  const all = records.fuel
+    .filter((t) => t.car === car)
+    .sort((a, b) => a.km - b.km);
+  let total = 0,
+    last = 0;
+  for (const t of all) {
+    const driven = last && t.km ? t.km - last : t.trip || 0;
+    if (t.km) last = t.km;
+    if (!year || t.date.startsWith(year)) total += driven;
+  }
+  return total;
+}

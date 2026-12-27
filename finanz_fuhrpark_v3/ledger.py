@@ -4,8 +4,9 @@ from datetime import date
 from decimal import Decimal
 import re, secrets
 from vault import check, raw, seal, unpack
+from values import plausible
 
-FIN = {"accounts", "tx", "categories", "matches"}
+FIN = {"accounts", "tx", "categories", "matches", "rules"}
 # field codes: text, date, euro cents, number, boolean, relation, list of relations
 SCHEMA = {
     "cars": "name vin prCodes engineCode gearboxCode paintCode plate:@plates year:n km:n picker bought:d price:c fuel:b insurance:b",
@@ -17,7 +18,8 @@ SCHEMA = {
     "orders": "name date:d invoice shipping:c discount:c items:lines",
     "accounts": "name start:d opening:c savings catalog:b bankColumns",
     "categories": "name parent approved:b",
-    "tx": "account:@accounts date:d name amount:c category:@categories note bankId sourceRef importMain importSub",
+    "tx": "account:@accounts date:d name amount:c category:@categories note bankId sourceRef importMain importSub importKey",
+    "rules": "name category:@categories",
     "matches": "tx:@tx target:target",
 }
 FIELDS = {
@@ -35,6 +37,7 @@ REQUIRED = dict(
     accounts="name start",
     categories="name",
     tx="account date name",
+    rules="name category",
     matches="tx target",
 )
 LINE = {
@@ -188,6 +191,24 @@ def normalize(db, k, value, id):
     return v, refs
 
 
+PAST = {
+    "tx": {"date": "Datum"},
+    "fuel": {"date": "Tankdatum"},
+    "service": {"date": "Datum"},
+    "orders": {"date": "Bestelldatum"},
+    "accounts": {"start": "Startdatum"},
+    "cars": {"bought": "Anschaffungsdatum"},
+}
+
+
+def fold(x):
+    return " ".join(x.split()).casefold()
+
+
+def compact(x):
+    return re.sub(r"[\s-]+", "", x.casefold())
+
+
 def put(db, s, k, value, internal=False, *, allow_unassigned=False):
     secret = key(s, k)
     id = value.get("id") or secrets.token_hex(16)
@@ -224,11 +245,30 @@ def put(db, s, k, value, internal=False, *, allow_unassigned=False):
               "Versandkosten wurden bereits gespeichert. Bitte neu laden.", 409)
     if k == "orders" and not internal:
         v["name"] = " ".join(v["name"].split())
-    if k == "fuel" and not internal and not old:
-        check(
-            v["km"] > 0 and int(v["km"]) == v["km"],
-            "Kilometerstand in ganzen Kilometern eingeben.",
-        )
+    if not internal:
+        previous = decode(s, old) if old else {}
+        for field, label in PAST.get(k, {}).items():
+            check(not v[field] or v[field] == previous.get(field) or plausible(v[field]),
+                  f"{label} liegt zu weit in der Vergangenheit oder Zukunft.")
+        if k == "fuel" and v["km"] != previous.get("km"):
+            check(
+                v["km"] > 0 and int(v["km"]) == v["km"],
+                "Kilometerstand in ganzen Kilometern eingeben.",
+            )
+        if k == "orders":
+            goods = sum(round(x["qty"] * x["price"]) for x in v["items"])
+            check(v["discount"] <= goods + v["shipping"],
+                  "Rabatt ist höher als Warenwert und Versand.")
+        if k == "parts" and compact(v["oem"]) and compact(v["oem"]) != compact(previous.get("oem", "")):
+            twin = next((p for p in rows(db, s, k)
+                         if p["id"] != id and compact(p["oem"]) == compact(v["oem"])), None)
+            check(not twin, "Diese OEM-Nummer gibt es bereits: " + (twin or v)["name"])
+        if k == "rules":
+            check(len(" ".join(v["name"].split())) >= 2, "Mindestens zwei Zeichen für die Regel eingeben.")
+            category = one(db, s, v["category"], "categories")
+            check(category.get("approved") and category["parent"].strip(), "Kategorien zuerst freigeben.")
+            check(all(r["id"] == id or fold(r["name"]) != fold(v["name"]) for r in rows(db, s, k)),
+                  "Für diesen Text gibt es bereits eine Regel.")
     if k == "tx" and old and not internal:
         check(
             v["bankId"] == decode(s, old)["bankId"],
@@ -246,7 +286,9 @@ def put(db, s, k, value, internal=False, *, allow_unassigned=False):
         check(allow_unassigned and not old, "Haupt- und Unterkategorie auswählen.")
     if k == "tx" and not internal and v["category"]:
         category = one(db, s, v["category"], "categories")
-        check(category.get("approved") and category["parent"].strip(), "Kategorien zuerst freigeben.")
+        # A lock applies to new assignments only.
+        kept = old and decode(s, old)["category"] == v["category"]
+        check(category["parent"].strip() and (category.get("approved") or kept), "Kategorien zuerst freigeben.")
         if is_saving(category):
             target = savings_target(rows(db, s, "accounts"), v["account"])
             if target:
@@ -306,7 +348,7 @@ def movement(db, s, k, old, new):
     for id, d in delta.items():
         p = one(db, s, id, "parts")
         p["stock"] = round(p["stock"] + d, 5)
-        check(p["stock"] >= 0, "Lagerbestand reicht nicht aus.")
+        check(p["stock"] >= 0, "Lagerbestand reicht nicht aus: " + p["name"])
         if (
             k == "service"
             and new.get("car")
@@ -333,10 +375,46 @@ def remove(db, s, k, v):
     return {"ok": True}
 
 
+def unassign(db, s, changes, note=None):
+    """Undo assignments, including the counter entry created for savings."""
+    check(isinstance(changes, list) and changes, "Buchungen auswählen.")
+    for change in changes:
+        t = one(db, s, change["id"], "tx")
+        check(t["rev"] == change["rev"], "Zwischenzeitlich geändert. Bitte neu laden.", 409)
+        check(t["category"], "Buchung ist nicht zugeordnet.")
+        if t["bankId"].startswith("pair:"):
+            other = one(db, s, t["bankId"][5:], "tx")
+            check(is_saving(one(db, s, t["category"], "categories")) 
+                  and savings_target(rows(db, s, "accounts"), t["account"]) == other["account"],
+                  "Umbuchungen als Paar löschen und neu anlegen.")
+            db.execute("DELETE FROM records WHERE id=?", (other["id"],))
+            t["bankId"], t["sourceRef"] = t["sourceRef"], ""
+        t["category"] = ""
+        if note and note["id"] == t["id"]:
+            t["note"] = note["text"]
+        put(db, s, "tx", t, True)
+    return {"updated": len(changes)}
+
+
+def apply_rule(db, s, value):
+    """Save a rule and assign the matching open transactions."""
+    rule = put(db, s, "rules", value)
+    text = fold(rule["name"])
+    changed = []
+    for t in rows(db, s, "tx"):
+        if t["category"] or t["bankId"].startswith("pair:"):
+            continue
+        if text in fold(t["name"] + " " + t["note"]):
+            saved = put(db, s, "tx", dict(t, category=rule["category"]))
+            changed.append(saved["id"])
+    return {"rule": rule, "changed": changed}
+
+
 def transfer(db, s, v):
     a, b = secrets.token_hex(16), secrets.token_hex(16)
     check(v["account"] != v["to"], "Anderes Zielkonto wählen.")
     amount = abs(v["amount"])
+    check(plausible(v["date"]), "Datum prüfen.")
     for id, other, account, n in [
         (a, b, v["account"], -amount),
         (b, a, v["to"], amount),

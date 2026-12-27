@@ -2,7 +2,7 @@
 import Assignment from './Assignment.vue';
 import CategoryDialog from './CategoryDialog.vue';
 import CategoryFields from './CategoryFields.vue';
-import { byCategory, activeCategories, catKey } from './model';
+import { completeCategories, activeCategories, catKey } from './model';
 import { computed, ref, watch } from 'vue';
 import {
   ArrowLeft,
@@ -194,9 +194,9 @@ const list = computed(() =>
             ? x.account !== props.accountId
             : account.value && x.account !== account.value) ||
           (queue.value && !unassigned(x)) ||
-          (missing.value && (paired(x) || byCategory.value.has(x.category))) ||
+          (missing.value && (paired(x) || completeCategories.value.has(x.category))) ||
           (mainFilter.value &&
-            catKey(byCategory.value.get(x.category)?.parent || '') !==
+            catKey(completeCategories.value.get(x.category)?.parent || '') !==
               mainFilter.value) ||
           (category.value && x.category !== category.value))
       )
@@ -586,7 +586,6 @@ function bulk() {
     v-if="assigning"
     :rows="list"
     @close="assigning = false"
-    @create="creating = true"
   />
   <CategoryDialog
     v-if="creating"

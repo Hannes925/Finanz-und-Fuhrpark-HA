@@ -28,6 +28,7 @@ import {
   name,
   title,
   find,
+  distance,
 } from './model';
 import Shop from './Shop.vue';
 import Editor from './Editor.vue';
@@ -128,7 +129,6 @@ function expense(c: Row) {
       : show.value === 'loss'
         ? loss
         : 0;
-  const distance = sum(fuel, (t) => t.trip || 0);
   const first = fuel.findIndex((t) => t.full),
     last = fuel.map((t) => t.full).lastIndexOf(true);
   const avg =
@@ -141,7 +141,7 @@ function expense(c: Row) {
     service: sum(service, cost),
     total: running + purchase,
     avg,
-    distance: distance || (fuel.at(-1)?.km || 0) - (fuel[0]?.km || 0),
+    distance: distance(c.id, year.value),
     purchase,
   };
 }
@@ -230,8 +230,9 @@ function expense(c: Row) {
       >
     </div>
     <p>
-      Versicherungsbuchungen sind nur unter Finanzen sichtbar. Strecken aus der
-      Tankliste, ersatzweise Abstand zwischen erster und letzter Tankung.
+      Versicherungsbuchungen sind nur unter Finanzen sichtbar. Die Strecke
+      ergibt sich aus den Kilometerständen der Tankungen. Ohne vorherigen Stand
+      zählt die eingetragene Strecke.
     </p>
     <p v-if="show === 'loss'">
       Schätzung je Kalenderjahr ab Kauf auf Basis des Restwerts. Im Baujahr 20

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import CategoryFields from './CategoryFields.vue';
-import { byCategory, activeCategories, catKey } from './model';
+import { byCategory, completeCategories, activeCategories } from './model';
 import Maker from './Maker.vue';
 import { onBack } from './back';
 import { computed, ref } from 'vue';
@@ -32,6 +32,7 @@ import {
   km,
   cost,
   variantText,
+  dueServices,
   lines,
   date,
 } from './model';
@@ -163,13 +164,27 @@ const d = row.value;
 if (k === 'categories' && !d.id) d.parent = props.parentName || '';
 if (k === 'categories') d.approved = d.id ? !!d.approved : true;
 const legacy =
-  k === 'tx' && !paired(d) && d.category && !byCategory.value.has(d.category)
+  k === 'tx' &&
+  !paired(d) &&
+  d.category &&
+  !completeCategories.value.has(d.category)
     ? name('categories', d.category)
     : '';
 if (legacy) d.category = '';
 
+// A locked category may stay on the booking that already uses it.
+const locked =
+  k === 'tx' && d.category && !byCategory.value.has(d.category)
+    ? [completeCategories.value.get(d.category)!]
+    : [];
+
 const newFill = k === 'fuel' && !props.item;
 if (newFill) d.km = '';
+const due = computed(() =>
+  k === 'fuel' && d.car
+    ? dueServices(d.car, Math.max(Number(d.km) || 0, lastKm.value))
+    : [],
+);
 const lastKm = computed(() => {
   const c = find('cars', d.car);
   return c ? km(c) : 0;
@@ -312,7 +327,12 @@ function line(id = '') {
     number: '',
     friend: '',
     qty: 1,
-    price: price(part?.price || 0),
+    price: price(
+      // Consumption is charged at the latest purchase price.
+      (k === 'service' && lines(id).find((x) => x.price > 0)?.price) ||
+        part?.price ||
+        0,
+    ),
   });
 }
 function value() {
@@ -338,7 +358,23 @@ const total = computed(() => {
 });
 function submit() {
   run(async () => {
+    if (k === 'orders') {
+      const v = value();
+      if (v.discount > cost({ ...v, discount: 0 }))
+        throw Error('Rabatt ist höher als Warenwert und Versand.');
+    }
     if (newFill) {
+      if (
+        records.fuel.some(
+          (t) =>
+            t.car === d.car &&
+            t.date === d.date &&
+            t.km === d.km &&
+            t.litres === Number(d.litres),
+        ) &&
+        !confirm('Diese Tankung ist bereits erfasst. Trotzdem speichern?')
+      )
+        return;
       if (!Number.isInteger(d.km) || d.km <= 0)
         throw Error('Bitte den Kilometerstand in ganzen Kilometern eingeben.');
       if (lastKm.value && d.km <= lastKm.value) {
@@ -359,6 +395,18 @@ function submit() {
         )
           return;
       }
+      if (
+        lastKm.value &&
+        d.km - lastKm.value > 5000 &&
+        !confirm(
+          'Das sind ' +
+            fmt(d.km - lastKm.value) +
+            ' km mehr als der bisherige Stand von ' +
+            fmt(lastKm.value) +
+            ' km. Tankung trotzdem speichern?',
+        )
+      )
+        return;
     }
     await save(k, value());
     emit('close');
@@ -420,7 +468,7 @@ function calc() {
               <small class="wide" v-if="legacy"
                 >Bisherige Zuordnung zur Prüfung · {{ legacy }}</small
               >
-              <CategoryFields v-model="d.category" required />
+              <CategoryFields v-model="d.category" :extra="locked" required />
             </template>
             <div v-else-if="t === 'supplier'" class="wide stack">
               <label v-if="!addingSupplier"
@@ -499,7 +547,7 @@ function calc() {
                 v-else-if="t === 'num'"
                 type="number"
                 :step="newFill && n === 'km' ? 1 : 'any'"
-                :min="newFill && n === 'km' ? 1 : 0"
+                :min="k === 'fuel' && n === 'km' && (newFill || item?.km) ? 1 : 0"
                 :required="newFill && n === 'km'"
                 :placeholder="
                   newFill && n === 'km' && lastKm
@@ -541,6 +589,16 @@ function calc() {
                 :required="['name', 'date', 'start', 'amount'].includes(n)"
               /> </label
           ></template>
+        </div>
+        <div v-if="newFill && due.length" class="sub">
+          <strong>Wartung bald fällig</strong>
+          <small
+            v-for="s in due"
+            :key="s.id"
+            class="purpose"
+            :class="{ warn: s.overdue }"
+            >{{ s.text }}</small
+          >
         </div>
         <details v-if="k === 'accounts'">
           <summary>Anfangssaldo berechnen</summary>

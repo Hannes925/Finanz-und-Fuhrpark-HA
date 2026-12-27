@@ -1,11 +1,12 @@
 """One row per line item. Use the same stock movements as manual orders."""
 
 from collections import defaultdict
-from decimal import Decimal, InvalidOperation
+from decimal import InvalidOperation
 import re
 from fastapi import HTTPException
 from ledger import put, rows
 from vault import check
+from values import cents, day, decimal
 
 HEADER = "Lieferant;Bestellnummer;Datum;OEM-Nummer;Bezeichnung;Hersteller;Artikelnummer;Menge;Einzelpreis;Fahrzeug;Für wen;Versand;Rabatt;Einheit"
 
@@ -18,43 +19,29 @@ def code(s):
     return re.sub(r"[\s-]+", "", s.casefold())
 
 
-def decimal(s, price=False):
-    value = s.replace("€", "").replace(" ", "").replace("\u00a0", "")
-    if "," in value:
-        check(
-            re.fullmatch(r"(?:\d{1,3}(?:\.\d{3})+|\d+),\d+", value),
-            "Zahlenformat prüfen.",
-        )
-        value = value.replace(".", "").replace(",", ".")
-    check(
-        re.fullmatch(r"\d+(?:\.\d+)?", value),
-        "Menge oder Preis fehlt oder ist ungültig.",
-    )
-    number = Decimal(value)
-    check(number <= 10**10, "Zahl zu groß.")
+def positive(v, price=False):
+    check(v not in (None, ""), "Menge oder Preis fehlt.")
+    number = decimal(v, "group" if price else "ask")
+    check(0 <= number <= 10**10, "Menge oder Preis prüfen.")
     if price:
-        check(
-            number * 100 == int(number * 100),
-            "Preis mit maximal zwei Nachkommastellen angeben.",
-        )
-        return int(number * 100)
+        return cents(v)
     check(
-        number > 0 and number.as_tuple().exponent >= -5,
+        number > 0 and number == round(number, 5),
         "Positive Menge mit maximal fünf Nachkommastellen angeben.",
     )
     return float(number)
 
 
-def import_orders(db, s, header, table, day):
+def import_orders(db, s, header, table):
     from ledger import one
 
     groups = {}
-    ignored = set()
+    ignored = {}
     orders = rows(db, s, "orders")
     suppliers = {}
     for order in orders:
         suppliers.setdefault(norm(order["name"]), " ".join(order["name"].split()))
-    existing = {(norm(o["name"]), norm(o["invoice"])) for o in orders}
+    existing = {(norm(o["name"]), norm(o["invoice"])): o for o in orders}
     cars = defaultdict(set)
     for c in rows(db, s, "cars"):
         cars[norm(c["name"])].add(c["id"])
@@ -97,6 +84,9 @@ def import_orders(db, s, header, table, day):
                     return str(line[k]).strip()
             return ""
 
+        def cell(*keys):
+            return next((line[k] for k in keys if line.get(k) not in (None, "")), "")
+
         try:
             supplier = col("lieferant", "händler", "anbieter")
             invoice = col(
@@ -106,7 +96,7 @@ def import_orders(db, s, header, table, day):
             supplier = suppliers.setdefault(norm(supplier), " ".join(supplier.split()))
             key = (norm(supplier), norm(invoice))
             if key in existing:
-                ignored.add(key)
+                ignored[key] = ignored.get(key, 0) + 1
                 continue
             dt = day(line.get("datum") or line.get("bestelldatum"))
             group = groups.setdefault(
@@ -114,15 +104,15 @@ def import_orders(db, s, header, table, day):
             )
             check(dt == group["date"], "Verschiedene Daten für dieselbe Bestellung.")
             for name, k in [("versand", "shipping"), ("rabatt", "discount")]:
-                v = col(name, name + " eur", name + "kosten")
-                if v:
-                    cents = decimal(v, True)
+                v = cell(name, name + " eur", name + "kosten")
+                if v != "":
+                    total = positive(v, True)
                     check(
-                        not cents or group.get(k, 0) in (0, cents),
+                        not total or group.get(k, 0) in (0, total),
                         "Abweichende Versandkosten oder Rabatte.",
                     )
-                    if cents:
-                        group[k] = cents
+                    if total:
+                        group[k] = total
             maker = col("hersteller", "marke")
             number = col(
                 "artikelnummer", "zubehörnummer", "herstellernummer", "teilenummer"
@@ -132,9 +122,9 @@ def import_orders(db, s, header, table, day):
             vehicle = col("fahrzeug", "fahrzeugname")
             friend = col("für wen", "für wen?", "empfänger", "fremdbestellung")
             unit = col("einheit")
-            qty = decimal(col("menge", "stückzahl", "anzahl"))
-            price = decimal(
-                col(
+            qty = positive(cell("menge", "stückzahl", "anzahl"))
+            price = positive(
+                cell(
                     "einzelpreis",
                     "einzelpreis eur",
                     "stückpreis",
@@ -192,7 +182,7 @@ def import_orders(db, s, header, table, day):
                     if variant and p["id"] not in numbers[code(variant)]:
                         p["alternatives"] = [*p.get("alternatives", []), dict(maker=maker, number=number)]
                     if old != p:
-                        p = put(db, s, "parts", p)
+                        p = put(db, s, "parts", p, True)
                 else:
                     check(desc, "Bezeichnung für den neuen Artikel erforderlich.")
                     p = put(
@@ -209,6 +199,7 @@ def import_orders(db, s, header, table, day):
                             stock=0,
                             minimum=0,
                         ),
+                        True,
                     )
                     created += 1
                 index(p)
@@ -233,11 +224,17 @@ def import_orders(db, s, header, table, day):
             check(False, f"Zeile {n}: Datum und Werte prüfen.")
     check(groups or ignored, "Keine Bestellpositionen gefunden.")
     for order in groups.values():
-        put(db, s, "orders", order)
+        try:
+            put(db, s, "orders", order)
+        except HTTPException as e:
+            check(False, f"Bestellung {order['invoice']}: {e.detail}")
     return dict(
         added=len(groups),
         skipped=len(ignored),
         created=created,
         positions=count,
         foreign=free,
+        # Known orders stay untouched. Name those with more lines than stored.
+        grown=[existing[k]["invoice"] for k, n in ignored.items()
+               if n > len(existing[k]["items"])],
     )

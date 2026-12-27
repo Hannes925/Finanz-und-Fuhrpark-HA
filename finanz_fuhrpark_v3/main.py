@@ -26,7 +26,7 @@ async def lifespan(app):
                     v.lock.release()
 
     task = asyncio.create_task(cleanup())
-    print("Finanz und Fuhrpark V3.1.16 bereit", flush=True)
+    print("Finanz und Fuhrpark V3.2.0 bereit", flush=True)
     try:
         yield
     finally:
@@ -121,6 +121,8 @@ def api(action: str, body: dict, authorization: str = Header(default="")):
             if action == "logout":
                 v.sessions.pop(token, None)
                 return {}
+            if action == "ping":
+                return {}
             if action == "lock":
                 s.pop("finance", None)
                 return {}
@@ -164,6 +166,7 @@ def api(action: str, body: dict, authorization: str = Header(default="")):
                     "save",
                     "bulk", "category-group", "category-save",
                     "match",
+                    "unassign", "rule",
                     "delete",
                     "transfer",
                     "import",
@@ -206,6 +209,12 @@ def api(action: str, body: dict, authorization: str = Header(default="")):
                         record["category"] = body["category"]
                         l.put(db, s, "tx", record)
                     return {}
+                if action == "unassign":
+                    l.key(s, "tx")
+                    return l.unassign(db, s, body["changes"], body.get("note"))
+                if action == "rule":
+                    l.key(s, "rules")
+                    return l.apply_rule(db, s, body["value"])
                 if action == "match":
                     l.key(s, "matches")
                     for pair in body["pairs"]:

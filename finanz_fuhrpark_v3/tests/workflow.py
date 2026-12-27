@@ -1,0 +1,218 @@
+"""Browser test: Bank Austria import, repeated rows, suggestions, rules, undo, fuel."""
+import os, re, subprocess, sys, tempfile, time, urllib.request
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+plain = lambda s: re.sub(r"[\u00a0\u202f]", " ", s)
+base = Path(__file__).resolve().parents[1]
+url = "http://127.0.0.1:18642/"
+shots = os.getenv("SHOTS")
+with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
+    server = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "main:app", "--no-proxy-headers", "--no-access-log", "--port", "18642"],
+        cwd=base, env={**os.environ, "FF_DIR": folder, "FF_LOCAL": "1"},
+    )
+    try:
+        for i in range(60):
+            try:
+                urllib.request.urlopen(url)
+                break
+            except OSError:
+                time.sleep(0.2)
+        b = pw.chromium.launch(executable_path=os.getenv("CHROMIUM", "/usr/bin/chromium"), args=["--no-sandbox"])
+        p = b.new_page(viewport={"width": 390, "height": 844})
+        p.set_default_timeout(6500)
+        errors, dialogs = [], []
+        p.on("pageerror", lambda e: errors.append(str(e)))
+        p.on("dialog", lambda d: (dialogs.append(d.message), d.accept()))
+
+        def click(t):
+            p.get_by_role("button", name=t, exact=True).first.click()
+
+        def check(name):
+            assert p.evaluate("document.documentElement.scrollWidth <= innerWidth"), name
+            assert not errors, errors
+            if shots:
+                p.screenshot(path=f"{shots}/{name}.png")
+
+        def pick(where, main, sub):
+            where.get_by_label("Hauptkategorie", exact=True).select_option(label=main)
+            where.get_by_label("Unterkategorie", exact=True).select_option(label=sub)
+
+        p.clock.install()
+        p.goto(url)
+        p.wait_for_selector("input[autocomplete=new-password]")
+        for i, v in enumerate(["sample-password"] * 2 + ["4321"] * 2):
+            p.locator("input[type=password]").nth(i).fill(v)
+        click("Einrichten")
+        click("Finanzen")
+        p.fill(".overlay input", "4321")
+        click("Entsperren")
+        p.locator(".rail button").first.click()
+
+        head = "Buchungsdatum;Valutadatum;Buchungstext;Interne Notiz;Währung;Betrag;Belegdaten\r\n"
+        def row(day, text, amount):
+            return f"{day};{day};{text};;EUR;{amount};\r\n"
+        first = head + "".join([
+            row("01.12.2026", "HOFER DANKT 0412 K1 30.11.", "-20,00"),
+            row("02.12.2026", "HOFER DANKT 0977 K1 01.12.", "-30,00"),
+            row("03.12.2026", "A1 TELEKOM 5551", "-1.200"),
+            row("04.12.2026", "OMV 2233 K1 03.12.", "-61,65"),
+            row("05.12.2026", "OMV 2233 K1 04.12.", "-10,00"),
+        ])
+        def load(text):
+            click("Neue Buchungen importieren")
+            p.set_input_files("input[type=file]", dict(name="umsatz.csv", mimeType="text/csv", buffer=text.encode("cp1252")))
+            p.get_by_text("Export der Bank Austria erkannt").wait_for()
+        load(first)
+        check("1-import")
+        click("Importieren")
+        p.get_by_role("button", name="Nicht zugeordnet (5)").wait_for()
+        assert "5 offen" in dialogs[-1]
+        assert "1.200,00" in p.inner_text("body")
+
+        click("Zuordnung starten (5)")
+        sheet = p.locator(".sheet")
+        def showing(text):
+            sheet.locator("strong", has_text=text).first.wait_for()
+        showing("OMV 2233 K1 04.12.")
+        click("Neue Kategorie anlegen")
+        p.get_by_label("Neue oder vorhandene Hauptkategorie").fill("Fahrzeug")
+        p.get_by_label("Neue Unterkategorie").fill("Tanken")
+        check("2-neue-kategorie")
+        click("Anlegen und auswählen")
+        assert sheet.get_by_label("Unterkategorie", exact=True).locator("option:checked").inner_text() == "Tanken"
+        p.get_by_label("Verwendungszweck", exact=True).fill("Diesel")
+        click("Speichern und weiter")
+        # The next one is proposed from the first.
+        showing("OMV 2233 K1 03.12.")
+        p.get_by_text("Vorschlag aus 1 früheren Buchung").wait_for()
+        assert sheet.get_by_label("Unterkategorie", exact=True).locator("option:checked").inner_text() == "Tanken"
+        check("3-vorschlag")
+        click("Speichern und weiter")
+        showing("A1 TELEKOM")
+        click("Letzte Zuordnung rückgängig")
+        showing("OMV 2233 K1 03.12.")
+        p.get_by_role("button", name="Nicht zugeordnet (4)").wait_for()
+        click("Speichern und weiter")
+        showing("A1 TELEKOM")
+        click("Überspringen")
+        showing("HOFER DANKT 0977")
+        sheet.get_by_role("button", name="Zurück", exact=True).click()
+        showing("A1 TELEKOM")
+        click("Überspringen")
+        # New subcategory below an existing main category.
+        click("Neue Kategorie anlegen")
+        p.get_by_label("Neue oder vorhandene Hauptkategorie").fill("fahrzeug")
+        p.get_by_label("Neue Unterkategorie").fill("Falsch")
+        click("Anlegen und auswählen")
+        assert sheet.get_by_label("Hauptkategorie", exact=True).locator("option:checked").inner_text() == "Fahrzeug"
+        click("Neue Kategorie anlegen")
+        p.get_by_label("Neue oder vorhandene Hauptkategorie").fill("Haushalt")
+        p.get_by_label("Neue Unterkategorie").fill("Lebensmittel")
+        click("Anlegen und auswählen")
+        p.get_by_label("Alle 2 ähnlichen offenen Buchungen zuordnen").check()
+        p.get_by_label("Künftig automatisch zuordnen").check()
+        assert p.get_by_label("Wenn der Text vorkommt").input_value() == "HOFER DANKT"
+        check("4-regel")
+        click("Speichern und weiter")
+        p.get_by_role("button", name="Nicht zugeordnet (1)").wait_for()
+        click("Fertig")
+        click("Alle Buchungen")
+        p.locator(".search input").fill("Diesel")
+        assert p.locator(".row").count() == 1
+        p.locator(".search input").fill("")
+
+        # The follow-up export overlaps.
+        load(first + row("06.12.2026", "HOFER DANKT 0412 K1 05.12.", "-20,00") + row("07.12.2026", "Neu", "-1,00"))
+        click("Importieren")
+        p.get_by_role("dialog", name="Mögliche Dubletten").wait_for()
+        assert p.locator(".doubles label").count() == 5
+        check("5-dubletten")
+        click("Weiter")
+        p.get_by_role("button", name="Nicht zugeordnet (2)").wait_for()
+        assert "2 neue Buchungen" in dialogs[-1] and "1 durch Regeln" in dialogs[-1]
+        load(first)
+        click("Importieren")
+        click("Weiter")
+        p.get_by_text("Keine neuen Buchungen in der Datei.").wait_for()
+
+        # A locked category stays in the report and on its bookings.
+        click("Einstellungen")
+        click("Zuordnungsregeln")
+        p.locator(".row").filter(has_text="HOFER DANKT").wait_for()
+        check("6-regeln")
+        click("Zurück zu Einstellungen")
+        click("Kategorien")
+        click("Aktionen für Haushalt")
+        click("Alle sperren")
+        p.locator(".menu").wait_for(state="detached")
+        click("Übersicht")
+        p.locator(".categories button").filter(has_text="Haushalt").click()
+        p.locator(".branches button").filter(has_text="Lebensmittel").click()
+        p.locator(".branches .list button").first.click()
+        assert "gesperrt" in sheet.get_by_label("Unterkategorie", exact=True).locator("option:checked").inner_text()
+        p.get_by_label("Verwendungszweck", exact=True).fill("Notiz")
+        click("Speichern")
+        sheet.wait_for(state="detached")
+        click("Finanzen sperren")
+
+        # Fuel: thousands separators, cost per km from the odometer.
+        click("Fahrzeug anlegen")
+        p.get_by_label("Bezeichnung", exact=True).fill("Wagen")
+        click("Speichern")
+        sheet.wait_for(state="detached")
+        click("Tanken")
+        p.locator("nav").get_by_text("Tanken", exact=True).click()
+        if sheet.count():
+            click("Abbrechen")
+            p.locator("nav").get_by_text("Tanken", exact=True).click()
+        p.get_by_text("Import und Vorlagen").click()
+        csv = ("Datum;Kilometerstand;Strecke;Liter;Literpreis EUR;Voll getankt;Wartung\n"
+               "01.11.2026;90.000;;40;1,500;ja;\n10.11.2026;90.600;;40;1,500;ja;\n20.11.2026;91.200;37;40;1,500;ja;\n")
+        p.set_input_files("input[type=file]", dict(name="t.csv", mimeType="text/csv", buffer=csv.encode()))
+        click("Importieren")
+        p.locator(".row").filter(has_text=re.compile(r"90\s000 km")).wait_for()
+        assert "90 000 bis 91 200 km" in plain(dialogs[-1]) and "180,00" in dialogs[-1]
+        click("Kosten")
+        body = plain(p.inner_text("body"))
+        assert "1 200 km" in body and "0,15 €/km" in body, body
+        check("7-kosten")
+        click("Wartung")
+        click("Arbeit")
+        p.get_by_label("Arbeit", exact=True).fill("Ölwechsel")
+        p.get_by_label("Nächste Wartung km").fill("92500")
+        click("Speichern")
+        sheet.wait_for(state="detached")
+        click("Tanken")
+        click("Tankung")
+        assert "noch 1 300 km" in plain(sheet.inner_text())
+        check("8-tanken")
+        p.get_by_label("Kilometerstand", exact=True).fill("191300")
+        p.get_by_label("Liter", exact=True).fill("40")
+        p.get_by_label("Preis pro Liter (€)").fill("1.5")
+        click("Speichern")
+        sheet.wait_for(state="detached")
+        assert "mehr als der bisherige Stand" in dialogs[-1]
+
+        # The server session follows typing. Fake the clock instead of waiting.
+        pings = []
+        p.on("request", lambda r: pings.append(r.url) if r.url.endswith("/ping") else None)
+        click("Wartung")
+        click("Arbeit")
+        for _ in range(8):
+            p.get_by_label("Arbeit", exact=True).press_sequentially("lang ")
+            p.clock.run_for(50000)
+        assert p.get_by_label("Arbeit", exact=True).input_value().count("lang") == 8
+        assert len(pings) >= 4, pings
+        p.clock.run_for(300000)
+        p.get_by_role("heading", name="Anmelden").wait_for()
+        assert not errors, errors
+        print("PASS Bank Austria workflow, suggestions, undo, rules, duplicates, locks, fuel, session")
+    except BaseException:
+        print(errors, dialogs[-2:], p.inner_text("body")[:900])
+        p.screenshot(path="/tmp/fail.png")
+        raise
+    finally:
+        server.terminate()
+        server.wait()

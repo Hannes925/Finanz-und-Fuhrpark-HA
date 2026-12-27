@@ -1,13 +1,24 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue';
-import { catKey, activeCategories, type Row } from './model';
+import {
+  catKey,
+  activeCategories,
+  completeCategories,
+  type Row,
+} from './model';
 const props = defineProps<{
   filter?: boolean;
   required?: boolean;
   extra?: Row[];
 }>();
 const available = computed(() => [
-  ...activeCategories.value,
+  ...(props.filter
+    ? [...completeCategories.value.values()].sort(
+        (a, b) =>
+          a.parent.localeCompare(b.parent, 'de') ||
+          a.name.localeCompare(b.name, 'de'),
+      )
+    : activeCategories.value),
   ...(props.extra || []),
 ]);
 const id = defineModel<string>({ default: '' });
@@ -51,7 +62,9 @@ watch(
       v-model="id"
     >
       <option value="">{{ filter ? 'Alle' : 'Bitte auswählen' }}</option>
-      <option v-for="c in subs" :key="c.id" :value="c.id">{{ c.name }}</option>
+      <option v-for="c in subs" :key="c.id" :value="c.id">
+        {{ c.name }}{{ c.approved === false ? ' (gesperrt)' : '' }}
+      </option>
     </select></label
   >
   <small class="wide" v-if="!roots.size"

@@ -53,7 +53,8 @@ const fleetTabs = [
   'stats',
 ];
 const financeTabs = ['home', 'accounts', 'matches', 'settings'];
-let active = Date.now();
+let active = Date.now(),
+  pinged = 0;
 function scrub() {
   pw.value = again.value = pin.value = confirmPin.value = backupPW.value = '';
   file.value = undefined;
@@ -65,7 +66,7 @@ function lock() {
   scrub();
 }
 onMounted(async () => {
-  for (const e of ['pointerdown', 'keydown', 'scroll'])
+  for (const e of ['pointerdown', 'keydown', 'input', 'scroll'])
     window.addEventListener(
       e,
       () => {
@@ -74,7 +75,13 @@ onMounted(async () => {
       { passive: true, capture: true },
     );
   setInterval(() => {
-    if (logged.value && Date.now() - active >= 295000) lock();
+    if (!logged.value) return;
+    if (Date.now() - active >= 295000) lock();
+    // Typing alone sends nothing. Keep the server session as long as the user is active.
+    else if (active > pinged && Date.now() - pinged >= 60000) {
+      pinged = Date.now();
+      void call('ping').catch(() => {});
+    }
   }, 1000);
   window.addEventListener('pagehide', () => {
     if (logged.value) lock();
@@ -260,7 +267,7 @@ function go(k: string) {
   <div class="entry" v-if="!logged">
     <form class="sheet" @submit.prevent="login">
       <div class="brand">
-        <CarFront /> Finanz &amp; Fuhrpark <small>3.1.16</small>
+        <CarFront /> Finanz &amp; Fuhrpark <small>3.2.0</small>
       </div>
       <h1>{{ initial ? 'Neu einrichten' : 'Anmelden' }}</h1>
       <template v-if="initial">
@@ -343,7 +350,7 @@ function go(k: string) {
   <div v-else class="shell">
     <aside>
       <div class="brand">
-        <CarFront /> Finanz &amp; Fuhrpark <small>3.1.16</small>
+        <CarFront /> Finanz &amp; Fuhrpark <small>3.2.0</small>
       </div>
       <div class="switch">
         <button :class="{ active: !unlocked }" @click="garage">
@@ -376,7 +383,7 @@ function go(k: string) {
           <ArrowLeft />
         </button>
         <small
-          ><Database /> {{ unlocked ? 'FINANZEN' : 'WERKSTATT' }} · 3.1.16</small
+          ><Database /> {{ unlocked ? 'FINANZEN' : 'WERKSTATT' }} · 3.2.0</small
         ><button v-if="unlocked" @click="garage">
           <ShieldCheck />Finanzen sperren
         </button>

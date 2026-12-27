@@ -1,3 +1,27 @@
+# 3.2.0
+
+**Import**
+- Beträge wie „-1.200“ werden als 1.200 Euro gelesen, nicht mehr als 1,20 Euro. Das gilt auch für Preise und Kilometerstände. Bitte bereits importierte Daten kontrollieren.
+- Export der Bank Austria wird erkannt. Kopfzeile wird automatisch gefunden, Dateien ohne Kopfzeile sind möglich.
+- Mögliche Dubletten werden auch ohne Bank-ID angezeigt und ausgelassen.
+- Getrennte Spalten für Soll und Haben, weitere Datumsformate, UTF-16, Summenzeilen.
+- „Sparen“ ohne Sparkonto lässt nur diese Buchung offen und bricht den Import nicht mehr ab.
+
+**Zuordnung**
+- Vorschläge aus früheren Buchungen, ähnliche Texte gemeinsam zuordnen, Regeln für künftige Importe.
+- Kategorien und Unterkategorien direkt anlegen, Verwendungszweck ergänzen, zurückblättern und rückgängig machen.
+- Gesperrte Kategorien bleiben bei alten Buchungen und in der Auswertung erhalten.
+
+**Fuhrpark**
+- Kosten pro Kilometer aus den Kilometerständen berechnet.
+- Hinweis auf fällige Wartungen beim Tanken. Rückfrage bei unplausiblen Kilometerständen und doppelten Tankungen.
+- Vorschau für Tank- und Teileimport. Letzter Einkaufspreis bei Wartungen.
+- Zu hoher Rabatt, doppelte OEM-Nummern, Kilometerstand 0 und Datumsangaben weit in der Zukunft werden abgelehnt.
+
+**Allgemein**
+- Die Sitzung bleibt beim Tippen offen. Lange Eingaben gehen nicht mehr verloren.
+- Der Datenbestand aus 3.1 bleibt beim Update erhalten.
+
 # 3.1.16
 
 - Vollständige Kategorien beim Import übernehmen. Fehlende Angaben im Konto Schritt für Schritt zuordnen.

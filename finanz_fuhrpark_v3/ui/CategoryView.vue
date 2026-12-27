@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { byCategory, catKey } from './model';
+import { completeCategories, catKey } from './model';
 import { computed, ref, watch } from 'vue';
 import { type Row, records, paired, euro, name, date } from './model';
 import { onBack } from './back';
@@ -30,7 +30,7 @@ type Branch = { key: string; label: string; amount: number; entries: Row[] };
 type Root = Branch & { children: Map<string, Branch> };
 const groups = computed(() => {
   const map = new Map<string, Root>();
-  const cats = byCategory.value;
+  const cats = completeCategories.value;
   for (const row of records.tx) {
     if (props.year && !row.date.startsWith(props.year)) continue;
     if (

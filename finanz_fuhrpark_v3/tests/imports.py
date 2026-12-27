@@ -1,0 +1,242 @@
+"""Bank Austria layouts, number formats, repeated rows, rules, undo and fleet checks."""
+import base64, io, os, sys, tempfile
+from datetime import date, timedelta
+from pathlib import Path
+from fastapi.testclient import TestClient
+from openpyxl import Workbook
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+tmp = tempfile.TemporaryDirectory()
+os.environ.update(FF_DIR=tmp.name, FF_LOCAL="1")
+import main
+from fastapi import HTTPException
+from values import cents, day, decimal
+
+
+def api(action, status=200, **body):
+    r = c.post("/api/" + action, json=body)
+    assert r.status_code == status, (action, r.status_code, r.text[:300])
+    return r.json()
+
+
+def get(k):
+    return api("list", kinds=[k])[k]
+
+
+def save(k, status=200, **r):
+    return api("save", status, kind=k, value=r)
+
+
+def pack(data):
+    if isinstance(data, list):
+        w = Workbook()
+        for row in data:
+            w.active.append(row)
+        f = io.BytesIO()
+        w.save(f)
+        data = f.getvalue()
+    return base64.b64encode(data if isinstance(data, bytes) else data.encode()).decode()
+
+
+def account(name, **kw):
+    return save("accounts", name=name, start="2017-01-01", **kw)
+
+
+def bank(acc, data, status=200, **kw):
+    """Same steps as the app: inspect, then import with the proposed columns."""
+    file = pack(data)
+    look = api("import", kind="tx", target=acc["id"], file=file, inspect=True)
+    kw = dict(columns=look["fields"], header=look["header"], headerRow=look["headerRow"], defer=True) | kw
+    return look, api("import", status, kind="tx", target=acc["id"], file=file, **kw)
+
+
+def of(acc):
+    return [t for t in get("tx") if t["account"] == acc["id"]]
+
+
+for text, value in {"-1.200": -120000, "1.234.567": 123456700, "-1.200,00": -120000, "1,234.56": 123456,
+                    "12.50": 1250, "12,5": 1250, "12,50-": -1250, "€ 1 200,10": 120010, "−7": -700,
+                    "+350,00": 35000, "EUR 3,00": 300}.items():
+    assert cents(text) == value, text
+assert cents(-1.2) == -120 and cents(12.340000000000002) == 1234
+assert float(decimal("1.599", "decimal")) == 1.599 and decimal("90.000") == 90000
+for bad in ["abc", "1,234", "1.2.3", "nan", "1..5"]:
+    try:
+        cents(bad)
+    except HTTPException:
+        continue
+    raise AssertionError(bad)
+for text in ["10.12.2026", "10.12.26", "10/12/2026", "10.12.2026 08:31", "2026-12-10T08:31:00", "2026-12-10"]:
+    assert day(text) == "2026-12-10", text
+print("PASS numbers and dates")
+
+with TestClient(main.app, client=("127.0.0.1", 1)) as c:
+    c.headers["authorization"] = "Bearer " + api("setup", password="demo-bank", pin="1234")["token"]
+    api("ping")
+    api("unlock", pin="1234")
+
+    # Short layout, UTF-8, with multi-line details.
+    a = account("BA kurz")
+    short = (
+        "Buchungsdatum;Valutadatum;Buchungstext;Interne Notiz;Währung;Betrag;Belegdaten\r\n"
+        "02.01.2026;02.01.2026;GEHALT/ACME;;EUR;3.650,00;BG/1\r\n"
+        '04.01.2026;04.01.2026;SPAR DANKT  0554P K4 03.01.UM 12.64;;EUR;-1.200;"LASTSCHRIFT\r\nBelegnr.: 1\r\nZeile 3"\r\n'
+        "05.01.2026;05.01.2026;CAFE K1;Mit Anna;EUR;-3,20;K1/4\r\n"
+        "05.01.2026;05.01.2026;CAFE K1;Mit Anna;EUR;-3,20;K1/4\r\n"
+    )
+    look, r = bank(a, short)
+    assert look["bank"] == "Bank Austria" and look["headerRow"] == 1
+    assert r["added"] == 4 and not r["duplicates"]
+    tx = of(a)
+    assert [t["amount"] for t in tx] == [365000, -120000, -320, -320]
+    assert "Belegnr.: 1" in tx[1]["note"] and tx[2]["note"] == "K1/4\nNotiz: Mit Anna"
+    # The next export overlaps and holds a third identical booking.
+    more = short + "05.01.2026;05.01.2026;CAFE  k1;Mit Anna;EUR;-3,20;K1/4\r\n06.01.2026;06.01.2026;BILLA;;EUR;-7,00;\r\n"
+    _, r = bank(a, more, preview=True)
+    assert r["added"] == 2 and [d["row"] for d in r["duplicates"]] == [2, 3, 4, 5]
+    assert len(of(a)) == 4
+    # A renamed booking is still recognised.
+    save("tx", **dict(tx[0], name="Mein Gehalt", category=save("categories", parent="Einkommen", name="Gehalt")["id"]))
+    assert bank(a, more)[1]["added"] == 2
+    assert bank(a, more)[1]["added"] == 0
+    assert bank(a, more, keep=[7])[1]["added"] == 1
+    print("PASS Bank Austria, short layout, overlapping export")
+
+    # Older layout with 15 columns, Latin-1 and slashes. The receipt number is not a bank ID.
+    b = account("BA lang")
+    long = (
+        "Buchungsdatum;Valutadatum;Buchungstext ;Interne Notiz;Währung;Betrag;Belegdaten;Belegnummer;"
+        "Auftraggebername-;Auftraggeberkonto;Auftraggeber BLZ;Empfängername;Empfängerkonto;Empfänger BLZ;Zahlungsgrund;\r\n"
+        "22/02/2013;22/02/2013;ÜBERWEISUNG;;EUR;-10,55;x;77;Ich;AT1;12000;Müller GmbH;AT2;12000;Rechnung 5;\r\n"
+        "23/02/2013;23/02/2013;ÜBERWEISUNG;;EUR;-20,00;x;77;Ich;AT1;12000;Huber;AT2;12000;Miete;\r\n"
+    ).encode("cp1252")
+    look, r = bank(b, long)
+    assert look["bank"] and r["added"] == 2 and "id" not in look["fields"]
+    assert of(b)[0]["name"] == "ÜBERWEISUNG" and of(b)[0]["date"] == "2013-02-22"
+    assert of(b)[0]["note"] == "Rechnung 5\nEmpfänger: Müller GmbH"
+    _, r = bank(b, short.replace(";EUR;-3,20", ";USD;-3,20"), 400)
+    assert "Zeile 4" in r["error"] and "USD" in r["error"] and len(of(b)) == 2
+    print("PASS Bank Austria, long layout, encoding, currency")
+
+    # No header, debit and credit columns, UTF-16, notes around the table.
+    d = account("Andere")
+    raw = '05.12.2026;"HOFER DANKT";05.12.2026;-12,30;EUR;05.12.2026 08:00:00:123\n06.12.2026;"LOHN";06.12.2026;900,00;EUR;x\n'
+    look, r = bank(d, raw)
+    assert look["headerRow"] == 0 and r["added"] == 2 and of(d)[0]["amount"] == -1230
+    e = account("Soll Haben")
+    table = "Konto AT12\n\nDatum\tBuchungstext\tSoll\tHaben\n10.12.26\tMiete\t800,00\t\n11/12/2026\tLohn\t\t1.900,00\nSaldo\t\t\t1.100,00\n"
+    look, r = bank(e, table.encode("utf-16"))
+    assert look["headerRow"] == 3 and r["added"] == 2 and r["ignored"] == [6]
+    assert [t["amount"] for t in of(e)] == [-80000, 190000]
+    assert "Zeile 2" in bank(e, "Datum;Buchungstext;Betrag\n;Ohne Datum;-5,00\n", 400)[1]["error"]
+    assert "Zeile 2" in bank(e, "Datum;Buchungstext;Betrag\n01.01.2099;Zukunft;-5,00\n", 400)[1]["error"]
+    look, r = bank(e, [["Datum", "Buchungstext", "Betrag"], [date(2026, 12, 3), "Excel", -1.5], ["Summe", None, -1.5]])
+    assert r["added"] == 1 and r["ignored"] == [3]
+    print("PASS no header, debit and credit, UTF-16, totals")
+
+    # The headings of the existing spreadsheet. "Lastschrift" holds signed amounts.
+    h = account("Tabelle")
+    look, r = bank(h, [["ID", "Datum", "Buchungstext", "Lastschrift", "Kategorie", "Unterkategorie", "Verwendungszweck", 100],
+                       [1, date(2020, 1, 2), "A", -12.34, "Test", "Eins", "x", 87.66],
+                       [2, date(2020, 1, 3), "B", 1200, "Test", "Zwei", None, 1287.66]])
+    assert r["added"] == 2 and not r["unassigned"] and [t["amount"] for t in of(h)] == [-1234, 120000]
+
+    # Same bank ID with different content must not vanish.
+    g = account("IDs")
+    ids = "ID;Datum;Buchungstext;Betrag\n1;01.12.2026;A;-1,00\n1;02.12.2026;B;-2,00\n2;03.12.2026;C;-3,00\n3;03.12.2026;C;-3,00\n"
+    assert bank(g, ids)[1]["added"] == 4 and bank(g, ids)[1]["skipped"] == 4
+
+    # Rules, undo and savings without a target.
+    f = account("Regeln")
+    food = save("categories", parent="Haushalt", name="Lebensmittel")
+    fun = save("categories", parent="Haushalt", name="Café")
+    saving = save("categories", parent="Sparen", name="Sparen")
+    head = "Datum;Buchungstext;Betrag;Hauptkategorie;Unterkategorie\n"
+    r = bank(f, head + "01.12.2026;HOFER DANKT 0412;-5,00;;\n02.12.2026;Rücklage;-50,00;Sparen;Sparen\n")[1]
+    assert r["added"] == 2 and r["unassigned"] == 2 and r["savingsOpen"] == 1
+    done = api("rule", value=dict(name="hofer", category=food["id"]))
+    assert {t["id"] for t in get("tx") if t["category"] == food["id"]} == set(done["changed"]) and len(done["changed"]) == 2
+    save("rules", 400, name=" HOFER ", category=fun["id"])
+    save("rules", name="Hofer Café", category=fun["id"])
+    r = bank(f, head + "03.12.2026;HOFER DANKT 0977;-6,00;;\n04.12.2026;Hofer  Café;-2,00;;\n05.12.2026;HOFER;-1,00;Haushalt;Café\n")[1]
+    assert r["automatic"] == 2 and not r["unassigned"]
+    assert [t["category"] for t in of(f)[-3:]] == [food["id"], fun["id"], fun["id"]]
+    row = of(f)[-3]
+    api("unassign", changes=[dict(id=row["id"], rev=row["rev"])])
+    api("unassign", 409, changes=[dict(id=row["id"], rev=row["rev"])])
+    assert not of(f)[-3]["category"]
+    target = account("Mein Sparkonto")
+    before = get("tx")
+    open_ = next(t for t in of(f) if t["name"] == "Rücklage")
+    api("bulk", category=saving["id"], changes=[dict(id=open_["id"], rev=open_["rev"])])
+    assert of(target)[0]["amount"] == 5000
+    other = of(target)[0]
+    api("unassign", 400, changes=[dict(id=other["id"], rev=other["rev"])])
+    now = next(t for t in of(f) if t["name"] == "Rücklage")
+    api("unassign", changes=[dict(id=now["id"], rev=now["rev"])])
+    assert not of(target)
+    strip = lambda rows: [{k: v for k, v in t.items() if k != "rev"} for t in rows]
+    assert strip(before) == strip(get("tx"))
+    print("PASS rules, undo, savings, bank IDs")
+
+    # A locked category stays on old bookings and is refused for new ones.
+    save("categories", **dict(food, approved=False))
+    t = next(t for t in get("tx") if t["category"] == food["id"])
+    assert save("tx", **dict(t, note="geändert"))["category"] == food["id"]
+    other = next(t for t in get("tx") if t["category"] == fun["id"])
+    save("tx", 400, **dict(other, category=food["id"]))
+    assert bank(f, head + "09.12.2026;HOFER;-9,00;;\n")[1]["unassigned"] == 1
+    backup = api("backup", password="sicher-123")
+    kinds = {k: len(get(k)) for k in main.l.FIELDS}
+    api("restore", password="demo-bank", backup=backup, backupPassword="sicher-123")
+    c.headers["authorization"] = "Bearer " + api("login", password="demo-bank")["token"]
+    api("unlock", pin="1234")
+    assert kinds == {k: len(get(k)) for k in main.l.FIELDS} and kinds["rules"] == 2
+
+    # Fuel.
+    car = save("cars", name="Wagen")
+    def load(kind, data, status=200, **kw):
+        return api("import", status, kind=kind, file=pack(data), target=car["id"], **kw)
+    fuel = "Datum;Kilometerstand;Strecke;Liter;Literpreis EUR;Voll getankt;Wartung\n01.12.2026;90.000;1.050;41,25;1,599;ja;\n10.12.26;90650;650;40.125;1.499;voll;\n"
+    p = load("fuel", fuel, preview=True)
+    assert p["added"] == 2 and p["km"] == [90000, 90650] and p["dates"] == ["2026-12-01", "2026-12-10"] and not get("fuel")
+    assert load("fuel", fuel) == p and load("fuel", fuel)["skipped"] == 2
+    x, y = get("fuel")
+    assert (x["km"], x["trip"], x["litres"], x["rate"]) == (90000, 1050, 41.25, 1.599)
+    assert (y["litres"], y["rate"], y["full"]) == (40.125, 1.499, True)
+    assert load("fuel", [["Datum", "Kilometerstand", "Liter", "Literpreis EUR"], [date(2026, 12, 20), 91000, 38.123, 1.555]])["added"] == 1
+    assert get("fuel")[-1]["litres"] == 38.123
+    assert "Literpreis" in load("fuel", "Datum;KM;Liter\n01.12.2026;5;5\n", 400)["error"]
+    save("fuel", 400, **dict(x, km=0))
+    save("fuel", 400, **dict(x, date=(date.today() + timedelta(days=900)).isoformat()))
+    save("fuel", **dict(x, km=90001))
+    print("PASS locks, backup with rules, fuel")
+
+    # Parts and orders.
+    parts = "Bezeichnung;Teilenummer;Lagerbestand;Einzelpreis;Hersteller;Zubehörnummer\nTurbo;OE-1;2;1.250;;\nNochmal;oe 1;9;1;;\n"
+    assert load("parts", parts)["skipped"] == 1
+    turbo = get("parts")[0]
+    assert turbo["price"] == 125000 and turbo["stock"] == 2
+    assert "eindeutig" in load("parts", "Bezeichnung;Teilenummer;Lagerbestand\nX;Y1;1.500\n", 400)["error"]
+    save("parts", 400, name="Doppelt", oem="oe1")
+    save("parts", **dict(turbo, name="Turbolader"))
+    head = "Lieferant;Bestellnummer;Datum;OEM-Nummer;Bezeichnung;Menge;Einzelpreis;Rabatt\n"
+    r = load("orders", head + "H;1;01.12.2026;OE-1;Turbo;1;1.250;\n")
+    assert get("orders")[0]["items"][0]["price"] == 125000 and get("parts")[0]["stock"] == 3
+    r = load("orders", head + "H;1;01.12.2026;OE-1;Turbo;1;1.250;\nH;1;01.12.2026;OE-7;Neu;1;5;\n")
+    assert r["added"] == 0 and r["grown"] == ["1"]
+    assert "Rabatt" in load("orders", head + "H;2;01.12.2026;OE-1;Turbo;1;5;50\n", 400)["error"]
+    assert "eindeutig" in load("orders", head + "H;2;01.12.2026;OE-1;Turbo;1.500;5;\n", 400)["error"]
+    xl = [head.strip().split(";"), ["H", "3", date(2026, 12, 2), "OE-1", "Turbo", 1.125, 5.5, None]]
+    assert load("orders", xl)["added"] == 1 and get("orders")[-1]["items"][0]["qty"] == 1.125
+    o = get("orders")[0]
+    save("orders", 400, **dict(o, discount=10**7))
+    err = save("service", 400, car=car["id"], date="2026-12-05", name="S", items=[dict(part=turbo["id"], qty=99, price=1)])
+    assert "Turbolader" in err["error"] and get("parts")[0]["stock"] == 4.125
+    s = save("service", car=car["id"], date="2026-12-05", name="S", items=[dict(part=turbo["id"], qty=4, price=1)])
+    assert "Lagerbestand" in api("delete", 400, kind="orders", value=o)["error"]
+    save("service", **dict(s, items=[dict(part=turbo["id"], qty=1, price=1)]))
+    assert get("parts")[0]["stock"] == 3.125
+    api("delete", kind="orders", value=o)
+    assert get("parts")[0]["stock"] == 2.125
+    print("PASS parts, orders, discount, stock")

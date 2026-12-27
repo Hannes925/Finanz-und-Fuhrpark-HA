@@ -115,6 +115,9 @@ def save_group(db, s, body):
         data = dict(previous, parent=parent, name=name, approved=v["approved"])
         if previous != data:
             put(db, s, "categories", data, True)
+    for r in rows(db, s, "rules"):
+        if r["category"] in deleted:
+            remove(db, s, "rules", r)
     for i in deleted:
         check(not db.execute("SELECT 1 FROM edges WHERE dst=?", (i,)).fetchone(),
               "Diese Unterkategorie hat Buchungen. Bitte sperren.")

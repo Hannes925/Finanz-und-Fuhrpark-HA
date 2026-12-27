@@ -94,7 +94,7 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     assert tx[2]["bankId"] == "pair:" + tx[3]["id"]
     opposite = [100, note, "22.12.2026", "sparen", "opposite", "Umbuchung", "Sparen"]
     giro, original = savings, giro
-    assert bank([header, opposite])["paired"] == [2]
+    assert [(d["row"], d["reason"]) for d in bank([header, opposite])["duplicates"]] == [(2, "pair")]
     giro = original
     err = bank(
         [
@@ -127,7 +127,8 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     bank(csv)
     assert get("tx")[-1]["note"] == "  Test;A\nB  "
     assert bank(csv, repair=True)["updated"] == 1
-    bank(csv)
+    assert bank(csv)["duplicates"][0]["reason"] == "content"
+    assert bank(csv, keep=[2])["added"] == 1
     assert bank(csv, repair=True)["ambiguous"] == [2]
     bank(csv + ";Zusatz", 400)
     cat = tx[-1]["category"]

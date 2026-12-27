@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBack } from './back';
 import Catalog from './Catalog.vue';
+import Rules from './Rules.vue';
 import { ref } from 'vue';
 import { clear, call, run, download, today, busy, message } from './model';
 const pane = ref('');
@@ -112,6 +113,7 @@ function submit() {
   <h1>Einstellungen</h1>
   <template v-if="!pane">
     <button @click="pane = 'categories'">Kategorien</button>
+    <button @click="pane = 'rules'">Zuordnungsregeln</button>
     <button
       @click="
         pane = 'security';
@@ -200,6 +202,7 @@ function submit() {
     <p v-else>Der Bestand ist bereits leer.</p>
   </form>
   <Catalog v-if="pane === 'categories'" />
+  <Rules v-if="pane === 'rules'" />
   <template v-if="pane === 'security'">
     <form class="card stack" @submit.prevent="submit">
       <label
