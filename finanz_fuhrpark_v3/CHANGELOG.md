@@ -1,3 +1,7 @@
+# 3.4.1
+
+- Finanzübersicht: Ein Klick oder Doppelklick auf eine Unterkategorie zeigt ihre Buchungen direkt darunter. Bisher standen sie erst am Ende der Liste, und ein Doppelklick schloss sie sofort wieder.
+
 # 3.4.0
 
 - Liste mit Haken statt einfacher Rückfrage: Beim automatischen Zuordnen, beim Import und beim Verbinden mit dem Fuhrpark lässt sich jede Buchung einzeln oder als Gruppe an- und abwählen. Abgewählte bleiben offen und sind beim nächsten Mal nicht vorausgewählt.

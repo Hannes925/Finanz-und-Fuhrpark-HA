@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.4.0
+# Finanz und Fuhrpark 3.4.1
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.4.0. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.4.1. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -134,6 +134,7 @@ Unter Fuhrpark → Bestellungen → Import und Vorlagen gibt es CSV und Excel. P
 
 - Die Werkstatt öffnet sich ohne Finanzdaten. Finanzen benötigt die PIN. Vor der Weitergabe des Gerätes **Finanzen sperren** oder **Sperren** wählen. Nur über HTTPS und Home Assistant Ingress verwenden.
 - Unter **Finanzen → Konten** ein Konto öffnen. **Neue Buchungen importieren** öffnet die Vorlagen und den Import für dieses Konto. **Alle Buchungen** in der Kontenliste ermöglicht die kontoübergreifende Suche.
+- In der Finanzübersicht eine Hauptkategorie öffnen. Ein Klick oder Doppelklick auf eine Unterkategorie zeigt ihre Buchungen im gewählten Zeitraum direkt darunter. Ein Klick auf eine Buchung öffnet sie.
 - In den **Kontoeinstellungen** das Startdatum und den Anfangssaldo festlegen oder mit einem bekannten Tagesendsaldo berechnen. Alle Buchungen ab Startdatum bis einschließlich Stichtag müssen vollständig sein. Der Import verändert diese Felder nicht. Neues leeres Girokonto ab 01.01.2017 mit 0 Euro.
 - CSV- und Excel-Vorlagen gibt es in Buchungen, Tanken und Ersatzteile. Negative Beträge sind Ausgaben. Wiederholungen werden anhand der Bank-ID oder von Datum, Betrag und Text erkannt. Mehrfachzuordnung gilt für alle gefilterten Treffer außer Umbuchungen.
 - Im Abgleich werden Zahlungen mit passendem Betrag und Datum vorgeschlagen, bei Tankungen mit einem Cent Spielraum für gerundete Liter. Sammelzuordnung erst nach Bestätigung. Nach jedem Bankimport bietet die App eindeutige Tankungen, auch ältere, gleich zum Verbinden an.

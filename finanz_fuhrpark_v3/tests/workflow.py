@@ -222,7 +222,21 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         p.locator(".menu").wait_for(state="detached")
         click("Übersicht")
         p.locator(".categories button").filter(has_text="Haushalt").click()
-        p.locator(".branches button").filter(has_text="Lebensmittel").click()
+        sub = p.locator(".branches button").filter(has_text="Lebensmittel").first
+        entries = p.locator(".branches .entries")
+        # One click opens and closes, a double click always shows the bookings.
+        sub.click()
+        entries.wait_for()
+        sub.click()
+        entries.wait_for(state="detached")
+        for _ in range(2):
+            sub.dblclick()
+            p.wait_for_timeout(100)
+            assert entries.count() == 1
+        assert sub.locator("small").inner_text().split()[0] == str(entries.locator(".row").count())
+        assert p.locator(".branches > *").nth(1).get_attribute("class").count("entries"), "directly below"
+        sub.scroll_into_view_if_needed()
+        check("17-unterkategorie")
         p.locator(".branches .list button").first.click()
         assert "gesperrt" in sheet.get_by_label("Unterkategorie", exact=True).locator("option:checked").inner_text()
         p.get_by_label("Verwendungszweck", exact=True).fill("Notiz")

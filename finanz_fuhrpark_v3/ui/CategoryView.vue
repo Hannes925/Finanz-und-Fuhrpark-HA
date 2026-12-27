@@ -85,6 +85,15 @@ function select(key: string) {
   child.value = child.value === key ? undefined : key;
   limit.value = 50;
 }
+// The first click of a double click may just have closed the list.
+function open(key: string) {
+  child.value = key;
+}
+/** Subcategories by amount, then everything in one list. */
+const branches = (g: Root): Branch[] => [
+  ...[...g.children.values()].sort((a, b) => b.amount - a.amount),
+  { ...g, key: 'all', label: 'Alle Buchungen dieser Hauptkategorie' },
+];
 const transactions = computed(() => {
   const group = groups.value.find((g) => g.key === parent.value);
   const items =
@@ -116,45 +125,43 @@ const transactions = computed(() => {
         >{{ parent === g.key ? '−' : '+' }}
       </button>
       <div v-if="parent === g.key" class="branches">
-        <button
-          v-for="sub in [...g.children.values()].sort(
-            (a, b) => b.amount - a.amount,
-          )"
-          :key="sub.key"
-          class="row"
-          :class="{ chosen: child === sub.key }"
-          @click="select(sub.key)"
-        >
-          <span
-            >{{ sub.label
-            }}<small>{{ sub.entries.length }} Buchungen</small></span
-          ><b>{{ euro(sub.amount) }}</b>
-        </button>
-        <button
-          class="row"
-          :class="{ chosen: child === 'all' }"
-          @click="select('all')"
-        >
-          Alle Buchungen dieser Hauptkategorie ({{ g.entries.length }})
-        </button>
-        <div class="list" v-if="transactions.length">
+        <template v-for="sub in branches(g)" :key="sub.key">
           <button
             class="row"
-            v-for="t in transactions.slice(0, limit)"
-            :key="t.id"
-            @click="selected = t"
+            :class="{ chosen: child === sub.key }"
+            :aria-expanded="child === sub.key"
+            @click="select(sub.key)"
+            @dblclick="open(sub.key)"
           >
             <span
-              ><strong>{{ t.name }}</strong
-              ><small
-                >{{ date(t.date) }} · {{ name('accounts', t.account) }}</small
-              ><small class="purpose">{{ t.note }}</small></span
-            ><b>{{ euro(t.amount) }}</b>
+              >{{ sub.label
+              }}<small>{{
+                sub.entries.length === 1
+                  ? '1 Buchung'
+                  : sub.entries.length + ' Buchungen'
+              }}</small></span
+            ><b>{{ euro(sub.amount) }}</b
+            >{{ child === sub.key ? '−' : '+' }}
           </button>
-          <button v-if="limit < transactions.length" @click="limit += 100">
-            Weitere anzeigen
-          </button>
-        </div>
+          <div v-if="child === sub.key" class="list entries">
+            <button
+              class="row"
+              v-for="t in transactions.slice(0, limit)"
+              :key="t.id"
+              @click="selected = t"
+            >
+              <span
+                ><strong>{{ t.name }}</strong
+                ><small
+                  >{{ date(t.date) }} · {{ name('accounts', t.account) }}</small
+                ><small class="purpose">{{ t.note }}</small></span
+              ><b>{{ euro(t.amount) }}</b>
+            </button>
+            <button v-if="limit < transactions.length" @click="limit += 100">
+              Weitere anzeigen
+            </button>
+          </div>
+        </template>
       </div>
     </section>
     <p v-if="!groups.length">Keine passenden Buchungen im Zeitraum.</p>
@@ -166,3 +173,8 @@ const transactions = computed(() => {
     @close="selected = undefined"
   />
 </template>
+<style scoped>
+.entries {
+  margin: 0 0 10px 12px;
+}
+</style>
