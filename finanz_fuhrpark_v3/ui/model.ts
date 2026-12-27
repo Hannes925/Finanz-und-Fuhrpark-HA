@@ -376,56 +376,54 @@ export const completeCategories = computed(
     ),
 );
 
-const noise = new Set(
-  'um am uhr nr vom bis pk bankcard karte eur sagt danke at'.split(' '),
-);
-/** Reduce a booking text to the merchant: no dates, card or branch numbers. */
-export function merchant(t: Row) {
-  const payee =
-    /^(?:Empfänger|Auftraggeber): (.+)$/m.exec(t.note || '')?.[1] || '';
-  const words = (t.name + ' ' + payee)
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean);
-  const kept = words.filter(
-    (w, i) =>
-      !noise.has(w) &&
-      (!/\d/.test(w) || (i === 0 && /\p{L}/u.test(w))) &&
-      w.length > 1,
-  );
-  return kept.length ? [...new Set(kept)].join(' ') : catKey(t.name);
+/** "HOFER DANKT → Haushalt / Lebensmittel (4)" for a confirmation. */
+export const learnedText = (items: Row[]) =>
+  items
+    .slice(0, 8)
+    .map((x) => '• ' + x.name + ' → ' + x.category + ' (' + fmt(x.count) + ')')
+    .join('\n') + (items.length > 8 ? '\n… weitere ' + (items.length - 8) : '');
+/** Same rule as check_transfer() on the server. */
+export function transferPartners(id: string) {
+  const list = records.accounts;
+  const saving = (a: Row) =>
+    /sparkonto/i.test(a.name) || list.some((x) => x.savings === a.id);
+  const allows = (s: Row, other: Row) => {
+    if (!saving(s)) return true;
+    const owners = list.filter((a) => a.savings === s.id);
+    return owners.length
+      ? owners.includes(other)
+      : list.filter(saving).length === 1 && !other.savings;
+  };
+  const own = list.find((a) => a.id === id);
+  return own
+    ? list.filter((a) => a !== own && allows(own, a) && allows(a, own))
+    : [];
 }
-const learned = computed(() => {
-  const map = new Map<string, Map<string, number>>();
-  for (const t of records.tx) {
-    if (!byCategory.value.has(t.category)) continue;
-    const key = Math.sign(t.amount) + merchant(t);
-    const counts = map.get(key) ?? new Map<string, number>();
-    map.set(key, counts);
-    counts.set(t.category, (counts.get(t.category) || 0) + 1);
-  }
-  return map;
-});
-/** Category used most often for the same merchant, if it is a clear majority. */
-export function suggestion(t: Row) {
-  // The file named a category that exists by now.
-  const named =
-    t.importMain &&
-    t.importSub &&
-    activeCategories.value.find(
-      (c) =>
-        catKey(c.parent) === catKey(t.importMain) &&
-        catKey(c.name) === catKey(t.importSub),
+/** Bookings on the other account that fit in amount and date. */
+export const counterEntries = (t: Row, account: string) =>
+  records.tx
+    .filter(
+      (x) =>
+        x.account === account &&
+        x.amount === -t.amount &&
+        !paired(x) &&
+        Math.abs(Date.parse(x.date) - Date.parse(t.date)) <= 7 * 86400000,
+    )
+    .sort(
+      (a, b) =>
+        Math.abs(Date.parse(a.date) - Date.parse(t.date)) -
+        Math.abs(Date.parse(b.date) - Date.parse(t.date)),
     );
-  if (named) return { category: named.id as string, count: 0 };
-  const counts = learned.value.get(Math.sign(t.amount) + merchant(t));
-  if (!counts) return undefined;
-  const [best] = [...counts].sort((a, b) => b[1] - a[1]);
-  const total = [...counts.values()].reduce((a, b) => a + b, 0);
-  return best[1] / total > 0.5
-    ? { category: best[0], count: best[1] }
+
+/** The category named by the imported file, once it exists. */
+export const namedCategory = (t: Row) =>
+  t.importMain && t.importSub
+    ? activeCategories.value.find(
+        (c) =>
+          catKey(c.parent) === catKey(t.importMain) &&
+          catKey(c.name) === catKey(t.importSub),
+      )?.id
     : undefined;
-}
 
 /** Amazon order numbers help to look up what was bought. */
 export const orderNumber = (t: Row) =>

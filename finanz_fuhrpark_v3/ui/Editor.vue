@@ -2,6 +2,7 @@
 import CategoryFields from './CategoryFields.vue';
 import { byCategory, completeCategories, activeCategories } from './model';
 import Maker from './Maker.vue';
+import TransferLink from './TransferLink.vue';
 import { onBack } from './back';
 import { computed, ref } from 'vue';
 import {
@@ -32,6 +33,10 @@ import {
   km,
   cost,
   variantText,
+  transferPartners,
+  call,
+  load,
+  message,
   dueServices,
   lines,
   date,
@@ -180,6 +185,35 @@ const locked =
 
 const newFill = k === 'fuel' && !props.item;
 if (newFill) d.km = '';
+const linking = ref(false);
+function startLink() {
+  if (original !== JSON.stringify(d))
+    error.value = 'Bitte zuerst die Änderungen speichern oder verwerfen.';
+  else linking.value = true;
+}
+async function finish(text: string) {
+  await load(['tx']);
+  message.value = text;
+  emit('close');
+}
+const partnerOf = computed(() =>
+  paired(d) ? find('tx', d.bankId.slice(5)) : undefined,
+);
+const dissolvable = computed(() =>
+  [d, partnerOf.value].some((x) => x?.importKey || x?.sourceRef),
+);
+function dissolve() {
+  run(async () => {
+    if (
+      !confirm(
+        'Umbuchung lösen? Importierte Buchungen bleiben einzeln erhalten, eine dafür angelegte Gegenbuchung wird entfernt.',
+      )
+    )
+      return;
+    await call('unpair', { value: { id: d.id, rev: d.rev } });
+    await finish('Umbuchung gelöst');
+  });
+}
 const due = computed(() =>
   k === 'fuel' && d.car
     ? dueServices(d.car, Math.max(Number(d.km) || 0, lastKm.value))
@@ -253,6 +287,10 @@ function cancel() {
     emit('close');
 }
 onBack(() => {
+  if (linking.value) {
+    linking.value = false;
+    return true;
+  }
   cancel();
   return true;
 });
@@ -439,14 +477,26 @@ function calc() {
       </div>
       <template v-if="paired(d)"
         ><p>
-          Diese Umbuchung gehört zu einem Buchungspaar. Für eine Änderung beide
-          Seiten löschen und neu anlegen.
+          Umbuchung{{
+            partnerOf ? ' mit ' + name('accounts', partnerOf.account) : ''
+          }}. Löschen entfernt beide Seiten.
         </p>
+        <button
+          v-if="dissolvable"
+          type="button"
+          :disabled="busy"
+          @click="dissolve"
+        >
+          Umbuchung lösen
+        </button>
         <b
-          >{{ date(d.date) }} · {{ euro(d.amount) }} ·
+          >{{ date(d.date) }} · {{ euro(item!.amount) }} ·
           {{ name('accounts', d.account) }}</b
         >
-        <span>{{ d.name }} · {{ name('categories', d.category) }}</span>
+        <span
+          >{{ d.name
+          }}{{ d.category ? ' · ' + name('categories', d.category) : '' }}</span
+        >
         <label
           >Verwendungszweck<textarea
             readonly
@@ -455,7 +505,21 @@ function calc() {
           ></textarea>
         </label>
       </template>
+      <TransferLink
+        v-else-if="linking"
+        :tx="item!"
+        @close="linking = false"
+        :done="() => finish('Umbuchung gespeichert')"
+      />
       <template v-else>
+        <button
+          v-if="k === 'tx' && item"
+          type="button"
+          :disabled="busy"
+          @click="startLink"
+        >
+          Als Umbuchung zuordnen
+        </button>
         <div class="grid">
           <template v-for="[n, l, t] in form" :key="n">
             <h3 v-if="k === 'cars' && n === 'vin'" class="wide">
@@ -528,9 +592,11 @@ function calc() {
                   }}
                 </option>
                 <option
-                  v-for="x in records[t].filter(
-                    (x) => n !== 'savings' || x.id !== d.id,
-                  )"
+                  v-for="x in n === 'to'
+                    ? transferPartners(d.account)
+                    : records[t].filter(
+                        (x) => n !== 'savings' || x.id !== d.id,
+                      )"
                   :value="x.id"
                 >
                   {{ title(t, x) }}
@@ -547,7 +613,9 @@ function calc() {
                 v-else-if="t === 'num'"
                 type="number"
                 :step="newFill && n === 'km' ? 1 : 'any'"
-                :min="k === 'fuel' && n === 'km' && (newFill || item?.km) ? 1 : 0"
+                :min="
+                  k === 'fuel' && n === 'km' && (newFill || item?.km) ? 1 : 0
+                "
                 :required="newFill && n === 'km'"
                 :placeholder="
                   newFill && n === 'km' && lastKm
@@ -776,7 +844,7 @@ function calc() {
         ></template>
         <b v-if="d.items || k === 'fuel'">Gesamt {{ total }}</b>
       </template>
-      <div class="line">
+      <div v-if="!linking" class="line">
         <button
           type="button"
           v-if="item"

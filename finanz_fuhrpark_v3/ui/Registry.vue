@@ -36,6 +36,7 @@ import {
   sum,
   find,
   type Row,
+  learnedText,
   call,
   load,
   run,
@@ -93,6 +94,27 @@ function recover() {
     message.value = r.updated + ' Buchungen zugeordnet';
   });
 }
+function learn() {
+  run(async () => {
+    const input = { target: props.accountId };
+    const p = await call('learn', { ...input, preview: true });
+    if (!p.updated) {
+      message.value = 'Noch keine offenen Buchungen, die sicher bekannt sind.';
+      return;
+    }
+    if (
+      !confirm(
+        p.updated +
+          ' offene Buchung(en) wie frühere zuordnen?\n' +
+          learnedText(p.items),
+      )
+    )
+      return;
+    const r = await call('learn', input);
+    await load(['tx']);
+    message.value = r.updated + ' Buchungen automatisch zugeordnet';
+  });
+}
 function switchView(open: boolean) {
   reset();
   importing.value = extra.value = false;
@@ -116,7 +138,8 @@ watch(scope, (x) => {
 const k = props.kind;
 const purchasePart = ref('');
 const mainFilter = ref(''),
-  missing = ref(false);
+  missing = ref(false),
+  onlyLearned = ref(false);
 const supplier = ref('');
 function purchase(orderId?: string) {
   purchasePart.value = item.value!.id;
@@ -191,7 +214,9 @@ const list = computed(() =>
             ? x.account !== props.accountId
             : account.value && x.account !== account.value) ||
           (queue.value && !unassigned(x)) ||
-          (missing.value && (paired(x) || completeCategories.value.has(x.category))) ||
+          (onlyLearned.value && !x.learned) ||
+          (missing.value &&
+            (paired(x) || completeCategories.value.has(x.category))) ||
           (mainFilter.value &&
             catKey(completeCategories.value.get(x.category)?.parent || '') !==
               mainFilter.value) ||
@@ -260,7 +285,7 @@ function toggleAll() {
 function reset() {
   newCat.value = '';
   picked.value = new Set();
-  missing.value = false;
+  missing.value = onlyLearned.value = false;
   mainFilter.value = '';
   query.value =
     account.value =
@@ -294,6 +319,7 @@ function info(x: Row) {
           : x.category
             ? name('categories', x.category)
             : 'Nicht zugeordnet',
+        x.learned ? 'automatisch' : '',
         x.date < find('accounts', x.account)?.start ? 'Vor Kontostart' : '',
       ]
         .filter(Boolean)
@@ -483,6 +509,10 @@ function bulk() {
             mainFilter = '';
           "
         />Nur ungeklärte Buchungen</label
+      >
+      <label class="check wide"
+        ><input type="checkbox" v-model="onlyLearned" />Nur automatisch gelernte
+        Zuordnungen</label
       > </template
     ><label>Von<input type="date" v-model="from" /></label
     ><label>Bis<input type="date" v-model="to" /></label>
@@ -503,6 +533,9 @@ function bulk() {
   <div v-if="queue && list.length" class="card stack">
     <button class="primary" :disabled="busy" @click="assigning = true">
       Zuordnung starten ({{ list.length }})
+    </button>
+    <button :disabled="busy" @click="learn">
+      Bekannte Buchungen automatisch zuordnen
     </button>
     <small
       >Tippe auf eine Buchung oder markiere mehrere. Die Auswahl gilt für die
@@ -579,11 +612,7 @@ function bulk() {
   <button v-if="list.length > limit" @click="limit += 100">
     Weitere anzeigen
   </button>
-  <Assignment
-    v-if="assigning"
-    :rows="list"
-    @close="assigning = false"
-  />
+  <Assignment v-if="assigning" :rows="list" @close="assigning = false" />
   <CategoryDialog
     v-if="creating"
     parent=""

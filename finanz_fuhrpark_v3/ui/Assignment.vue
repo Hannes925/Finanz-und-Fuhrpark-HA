@@ -2,6 +2,7 @@
 import { ref, computed, watch } from 'vue';
 import CategoryFields from './CategoryFields.vue';
 import NewCategory from './NewCategory.vue';
+import TransferLink from './TransferLink.vue';
 import {
   type Row,
   byCategory,
@@ -16,9 +17,8 @@ import {
   name,
   find,
   catKey,
-  merchant,
   orderNumber,
-  suggestion,
+  namedCategory,
 } from './model';
 import { onBack } from './back';
 const props = defineProps<{ rows: Row[] }>();
@@ -31,11 +31,13 @@ const cursor = ref(0),
   rule = ref(false),
   ruleText = ref(''),
   creating = ref(false),
+  linking = ref(false),
   note = ref('');
 type Step = {
   cursor: number;
   ids: string[];
   rule?: Row;
+  pair?: boolean;
   note?: { id: string; text: string };
 };
 const steps = ref<Step[]>([]);
@@ -44,15 +46,30 @@ const saved = computed(() =>
 );
 const available = computed(() => new Map(props.rows.map((x) => [x.id, x])));
 const current = computed(() => available.value.get(order[cursor.value]));
+type Hint = { group: string; category?: string; count?: number };
+const hints = ref<Record<string, Hint>>({});
+// The server compares text and recurring numbers with earlier bookings.
+async function refresh() {
+  await load(['tx', 'rules']);
+  if (props.rows.length)
+    hints.value = await call('suggest', { target: props.rows[0].account });
+}
+void run(refresh);
 const similar = computed(() => {
-  if (!current.value) return [];
-  const key = merchant(current.value),
-    sign = Math.sign(current.value.amount);
-  return props.rows.filter(
-    (x) => Math.sign(x.amount) === sign && merchant(x) === key,
-  );
+  const group = current.value && hints.value[current.value.id]?.group;
+  return group
+    ? props.rows.filter((x) => hints.value[x.id]?.group === group)
+    : [];
 });
-const hint = computed(() => current.value && suggestion(current.value));
+const hint = computed(() => {
+  if (!current.value) return undefined;
+  const named = namedCategory(current.value);
+  if (named) return { category: named as string, count: 0 };
+  const h = hints.value[current.value.id];
+  return h?.category
+    ? { category: h.category, count: h.count || 0 }
+    : undefined;
+});
 // The text a rule looks for has to occur literally in the booking.
 function literal(t: Row) {
   const words = t.name.trim().split(/\s+/);
@@ -65,16 +82,20 @@ watch(
     category.value = hint.value?.category || '';
     if (!category.value) main.value = '';
     note.value = current.value?.note || '';
-    same.value = rule.value = creating.value = false;
+    same.value = rule.value = creating.value = linking.value = false;
     ruleText.value = current.value ? literal(current.value) : '';
   },
   { immediate: true },
 );
+watch(hint, (h) => {
+  if (h && !category.value && !creating.value) category.value = h.category;
+});
 function close() {
   if (!busy.value) emit('close');
 }
 onBack(() => {
-  if (creating.value) creating.value = false;
+  if (linking.value) linking.value = false;
+  else if (creating.value) creating.value = false;
   else close();
   return true;
 });
@@ -136,27 +157,35 @@ function assign() {
           (e as Error).message;
       }
     }
-    await load(['tx', 'rules']);
+    await refresh();
     move();
     if (problem) throw Error(problem);
   });
+}
+async function linked(id: string) {
+  steps.value.push({ cursor: cursor.value, ids: [id], pair: true });
+  await refresh();
+  move();
 }
 function undo() {
   run(async () => {
     const step = steps.value.at(-1);
     if (!step) return;
-    const changes = step.ids
+    if (step.pair) {
+      const t = find('tx', step.ids[0]);
+      if (t) await call('unpair', { value: { id: t.id, rev: t.rev } });
+    }
+    const changes = (step.pair ? [] : step.ids)
       .map((id) => find('tx', id))
       .filter((t) => t?.category)
       .map((t) => ({ id: t!.id, rev: t!.rev }));
-    if (changes.length)
-      await call('unassign', { changes, note: step.note });
+    if (changes.length) await call('unassign', { changes, note: step.note });
     if (step.rule)
       await call('delete', { kind: 'rules', value: step.rule }).catch(() => {});
     steps.value = steps.value.slice(0, -1);
-    await load(['tx', 'rules']);
+    await refresh();
     cursor.value = step.cursor;
-    message.value = changes.length + ' Zuordnung(en) zurückgenommen';
+    message.value = step.ids.length + ' Zuordnung(en) zurückgenommen';
   });
 }
 async function copy() {
@@ -193,103 +222,116 @@ function finish() {
       >
       <template v-if="current">
         <div class="line">
-          <b>{{ date(current.date) }}</b
-          ><b>{{ euro(current.amount) }}</b>
+          <b>{{ date(current.date) }}</b><b>{{ euro(current.amount) }}</b>
         </div>
         <strong>{{ current.name }}</strong>
         <div v-if="orderNumber(current)" class="line">
           <span>Bestellnummer {{ orderNumber(current) }}</span
           ><button type="button" @click="copy">Kopieren</button>
         </div>
-        <label
-          >Verwendungszweck<textarea
-            v-model="note"
-            rows="3"
-            maxlength="32767"
-            placeholder="Zum Beispiel, was du gekauft hast"
-          ></textarea>
-        </label>
-        <small v-if="current.importMain || current.importSub"
-          >Datei · {{ current.importMain || '–' }} /
-          {{ current.importSub || '–' }}</small
-        >
-        <small v-if="hint"
-          >Vorschlag aus
-          {{
-            hint.count
-              ? hint.count +
-                (hint.count === 1 ? ' früheren Buchung' : ' früheren Buchungen')
-              : 'der Datei'
-          }}
-          ·
-          {{ name('categories', hint.category) }}</small
-        >
-        <CategoryFields
-          v-if="!creating"
-          :key="current.id"
-          required
-          v-model="category"
-          v-model:main="main"
+        <TransferLink
+          v-if="linking"
+          :key="'link' + current.id"
+          :tx="current"
+          @close="linking = false"
+          :done="linked"
         />
-        <button
-          v-if="!creating"
-          type="button"
-          @click="creating = true"
-          :disabled="busy"
-        >
-          Neue Kategorie anlegen
-        </button>
-        <NewCategory
-          v-else
-          :parent="main"
-          :proposal="current"
-          @close="creating = false"
-          @created="
-            category = $event;
-            creating = false;
-          "
-        />
-        <label class="check" v-if="similar.length > 1"
-          ><input type="checkbox" v-model="same" />Alle
-          {{ similar.length }} ähnlichen offenen Buchungen zuordnen</label
-        >
-        <details v-if="similar.length > 1 && same">
-          <summary>Ähnliche Buchungen anzeigen</summary>
-          <small v-for="t in similar" :key="t.id" class="purpose"
-            >{{ date(t.date) }} · {{ euro(t.amount) }} · {{ t.name }}</small
+        <template v-else>
+          <button type="button" :disabled="busy" @click="linking = true">
+            Als Umbuchung zuordnen
+          </button>
+          <label
+            >Verwendungszweck<textarea
+              v-model="note"
+              rows="3"
+              maxlength="32767"
+              placeholder="Zum Beispiel, was du gekauft hast"
+            ></textarea>
+          </label>
+          <small v-if="current.importMain || current.importSub"
+            >Datei · {{ current.importMain || '–' }} /
+            {{ current.importSub || '–' }}</small
           >
-        </details>
-        <label class="check"
-          ><input type="checkbox" v-model="rule" />Künftig automatisch
-          zuordnen</label
-        >
-        <label v-if="rule"
-          >Wenn der Text vorkommt<input
-            v-model="ruleText"
+          <small v-if="hint"
+            >Vorschlag aus
+            {{
+              hint.count
+                ? hint.count +
+                  (hint.count === 1
+                    ? ' früheren Buchung'
+                    : ' früheren Buchungen')
+                : 'der Datei'
+            }}
+            ·
+            {{ name('categories', hint.category) }}</small
+          >
+          <CategoryFields
+            v-if="!creating"
+            :key="current.id"
             required
-            minlength="2"
-            maxlength="200"
-          /><small
-            >Gilt auch für alle bereits offenen Buchungen mit diesem
-            Text.</small
-          ></label
-        >
-        <small v-if="error">{{ error }}</small>
-        <button class="primary" :disabled="busy || !category || creating">
-          Speichern und weiter
-        </button>
-        <div class="line">
+            v-model="category"
+            v-model:main="main"
+          />
           <button
+            v-if="!creating"
             type="button"
-            @click="cursor = previous"
-            :disabled="busy || previous < 0"
+            @click="creating = true"
+            :disabled="busy"
           >
-            Zurück
+            Neue Kategorie anlegen
           </button>
-          <button type="button" @click="move" :disabled="busy">
-            Überspringen
+          <NewCategory
+            v-else
+            :parent="main"
+            :proposal="current"
+            @close="creating = false"
+            @created="
+              category = $event;
+              creating = false;
+            "
+          />
+          <label class="check" v-if="similar.length > 1"
+            ><input type="checkbox" v-model="same" />Alle
+            {{ similar.length }} ähnlichen offenen Buchungen zuordnen</label
+          >
+          <details v-if="similar.length > 1 && same">
+            <summary>Ähnliche Buchungen anzeigen</summary>
+            <small v-for="t in similar" :key="t.id" class="purpose"
+              >{{ date(t.date) }} · {{ euro(t.amount) }} · {{ t.name }}</small
+            >
+          </details>
+          <label class="check"
+            ><input type="checkbox" v-model="rule" />Künftig automatisch
+            zuordnen</label
+          >
+          <label v-if="rule"
+            >Wenn der Text vorkommt<input
+              v-model="ruleText"
+              required
+              minlength="2"
+              maxlength="200"
+            /><small
+              >Gilt auch für alle bereits offenen Buchungen mit diesem
+              Text.</small
+            ></label
+          >
+          <small v-if="error">{{ error }}</small>
+          <button class="primary" :disabled="busy || !category || creating">
+            Speichern und weiter
           </button>
-        </div>
+          <div class="line">
+            <button
+              type="button"
+              @click="cursor = previous"
+              :disabled="busy || previous < 0"
+            >
+              Zurück
+            </button>
+            <button type="button" @click="move" :disabled="busy">
+              Überspringen
+            </button>
+          </div>
+        </template>
       </template>
       <template v-else>
         <b>{{

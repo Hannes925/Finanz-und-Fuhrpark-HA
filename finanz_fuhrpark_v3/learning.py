@@ -1,0 +1,172 @@
+"""Recognise bookings that belong together and assign them like earlier ones.
+
+Two things identify a booking: the merchant (text without dates and branch
+numbers) and numbers that keep coming back, such as an insurance policy.
+A number that occurs once, such as an invoice, says nothing and is ignored.
+"""
+
+from collections import Counter, defaultdict
+from datetime import date
+import re
+from ledger import fold, is_saving, one, put, rows
+
+NEEDED = 3
+# Bought items differ every time, so the merchant says nothing about them.
+EXCLUDED = re.compile(r"amazon|amzn|pay\s?pal|\bpp[*.]", re.I)
+NOISE = set(
+    "um am uhr nr vom bis pk bankcard karte eur sagt danke at "
+    "jänner januar februar feber märz april mai juni juli august september oktober november dezember".split()
+)
+# A text made of these words only does not name a merchant.
+GENERIC = set(
+    "überweisung ueberweisung lastschrift einzug dauerauftrag gutschrift sepa eingang ausgang abbuchung "
+    "zahlung bezahlung kartenzahlung bankomat automat abhebung behebung einzahlung auszahlung online internet "
+    "banking auftrag rechnung einkauf pos kauf buchung umbuchung transfer spesen konto von an für und der die das "
+    "referenz verwendungszweck zahlungsreferenz belegnr kundennummer rechnungsnummer notiz empfänger auftraggeber "
+    "polizze polizzen polizzennummer polizzennr police vertrag vertragsnummer prämie beitrag".split()
+)
+DATES = re.compile(
+    r"\b\d{1,2}[./-]\d{1,2}[./-](?:\d{4}|\d{2})\b|\b\d{4}-\d{2}-\d{2}\b"
+    r"|\b(?:0?[1-9]|1[0-2])[./-](?:19|20)\d{2}\b|\b(?:19|20)\d{2}[./-](?:(?:19|20)\d{2}|\d{1,2})\b"
+)
+MONEY = re.compile(r"\b\d{1,3}(?:\.\d{3})*,\d{2}\b|\b\d+,\d{2}\b")
+LABELLED = re.compile(
+    r"(?:poli(?:zz|c)en?|vertrags?|kunden|mitglieds?|versicherungs)[\s-]*(?:nummer|nr|no)?[\s.:#-]*"
+    r"((?:[a-z]{0,4}[\s/-]?)?\d[\d/.-]*(?: \d[\d/.-]*)*)", re.I)
+PLAIN = re.compile(r"(?<![\w/.-])[A-Za-z]{0,4}\d[\d/.-]*\d(?![\w])")
+
+
+def numbers(t):
+    text = MONEY.sub(" | ", DATES.sub(" | ", t["name"] + " \n " + t["note"]))
+    found = set()
+    for m in LABELLED.finditer(text):
+        n = re.sub(r"\D", "", m[1])
+        if len(n) >= 4:
+            found.add(n)
+    for m in PLAIN.finditer(LABELLED.sub(" | ", text)):
+        n = re.sub(r"\D", "", m[0])
+        if len(n) >= 6 and not is_date(n):
+            found.add(n)
+    return frozenset(found)
+
+
+def is_date(n):
+    try:
+        return len(n) == 8 and n[:2] in ("19", "20") and bool(date(int(n[:4]), int(n[4:6]), int(n[6:])))
+    except ValueError:
+        return False
+
+
+def words(text):
+    parts = [w for w in re.split(r"[\W_]+", text.lower()) if w]
+    kept = [
+        w for i, w in enumerate(parts)
+        if w not in NOISE and len(w) > 1
+        and (not re.search(r"\d", w) or (i == 0 and len(w) < 4 and re.search(r"[^\W\d_]", w)))
+    ]
+    return list(dict.fromkeys(kept))
+
+
+def merchant(t):
+    """Merchant and whether it is specific enough to act on."""
+    payee = re.search(r"^(?:Empfänger|Auftraggeber): (.+)$", t["note"], re.M)
+    kept = words(t["name"] + " " + (payee[1] if payee else ""))
+    named = bool(set(kept) - GENERIC)
+    if not named:
+        # "SEPA LASTSCHRIFT" alone: the details name the merchant.
+        details = [w for w in words(t["note"]) if w not in GENERIC][:3]
+        named = bool(details)
+        kept += details
+    sign = "+" if t["amount"] > 0 else "-"
+    safe = named and not EXCLUDED.search(t["name"] + " " + t["note"])
+    return sign + (" ".join(kept) or fold(t["name"])), safe
+
+
+class Learned:
+    def __init__(self, db, s, transactions, everything=False):
+        """everything: include open and automatic entries, for suggestions only."""
+        self.categories = {c["id"]: c for c in rows(db, s, "categories")}
+        self.entries = defaultdict(list)
+        self.used = {}
+        for t in transactions:
+            if t["bankId"].startswith("pair:"):
+                continue
+            if everything or t["category"] and not t["learned"]:
+                self.entries[merchant(t)[0]].append((numbers(t), t["category"]))
+        self.recurring = {}
+        self.groups = defaultdict(Counter)
+        for key, entries in self.entries.items():
+            count = Counter(n for found, _ in entries for n in found)
+            self.recurring[key] = {n for n, c in count.items() if c > 1}
+            for found, category in entries:
+                if category:
+                    self.groups[self.group(key, found)][category] += 1
+
+    def group(self, key, found):
+        return key, frozenset(found & self.recurring.get(key, set()))
+
+    def active(self, id):
+        c = self.categories.get(id, {})
+        return c if c.get("approved") and c["parent"].strip() and c["name"].strip() else None
+
+    def category(self, t):
+        """The category, if all earlier bookings agree and there are enough of them."""
+        key, safe = merchant(t)
+        if not safe:
+            return ""
+        group = self.group(key, numbers(t))
+        found = self.groups.get(group, {})
+        if len(found) != 1:
+            return ""
+        id, count = next(iter(found.items()))
+        c = self.active(id)
+        # Savings would create a counter entry. That needs a decision.
+        if count < NEEDED or not c or is_saving(c):
+            return ""
+        label = " · ".join([key[1:], *(f"Nr. {n}" for n in sorted(group[1]))])
+        item = self.used.setdefault(group, dict(name=label, category=c["parent"] + " / " + c["name"], count=0))
+        item["count"] += 1
+        return id
+
+    def suggest(self, t):
+        """Group for similar entries, and the usual category if one prevails."""
+        key, _ = merchant(t)
+        group = self.group(key, numbers(t))
+        result = dict(group=" ".join([key, *sorted(group[1])]))
+        found = self.groups.get(group)
+        if not found:
+            found = Counter(c for _, c in self.entries.get(key, ()) if c)
+        if found:
+            id, count = found.most_common(1)[0]
+            if count * 2 > sum(found.values()) and self.active(id):
+                result.update(category=id, count=count)
+        return result
+
+    def report(self):
+        return sorted(self.used.values(), key=lambda x: -x["count"])
+
+
+def suggestions(db, s, body):
+    account = one(db, s, body["target"], "accounts")
+    transactions = rows(db, s, "tx")
+    learned = Learned(db, s, transactions, True)
+    return {t["id"]: learned.suggest(t) for t in transactions
+            if t["account"] == account["id"] and not t["category"] and not t["bankId"].startswith("pair:")}
+
+
+def assign_open(db, s, body):
+    account = one(db, s, body["target"], "accounts")
+    transactions = rows(db, s, "tx")
+    learned = Learned(db, s, transactions)
+    updated = 0
+    for t in transactions:
+        # A category named by the file but unknown here is left to the user.
+        if t["account"] != account["id"] or t["category"] or t["bankId"].startswith("pair:"):
+            continue
+        if t["importMain"] and t["importSub"]:
+            continue
+        category = learned.category(t)
+        if category:
+            put(db, s, "tx", dict(t, category=category, learned=True))
+            updated += 1
+    return dict(updated=updated, items=learned.report())

@@ -10,6 +10,7 @@ import {
   date,
   type Row,
   error,
+  learnedText,
 } from './model';
 import { computed, watch } from 'vue';
 import { onBack } from './back';
@@ -24,6 +25,7 @@ import {
   busy,
   records,
   selected,
+  sum,
 } from './model';
 const props = defineProps<{ kind: string; accountId?: string }>();
 const emit = defineEmits<{ imported: [open: number] }>();
@@ -38,7 +40,8 @@ watch([file, target], () => (config.value = null));
 const mode = ref('new'),
   fill = computed(() => mode.value === 'fill'),
   repair = computed(() => mode.value !== 'new'),
-  defer = ref(true);
+  defer = ref(true),
+  learn = ref(true);
 const pending = ref<Row[]>([]),
   index = ref(0),
   choices = ref<Record<string, string>>({});
@@ -123,7 +126,7 @@ function reset() {
   choices.value = {};
   index.value = 0;
 }
-watch([file, target, mode, defer, config], reset);
+watch([file, target, mode, defer, learn, config], reset);
 function cancel() {
   if (
     !busy.value &&
@@ -224,6 +227,7 @@ function apply() {
       assignments: choices.value,
       approvals: approvals.value,
       keep: keep.value,
+      learn: learn.value,
     };
     if (props.kind === 'tx') {
       const preview = await call('import', { ...input, preview: true });
@@ -312,8 +316,11 @@ function apply() {
             preview.ignored.slice(0, 20).join(', ') +
             ')'
           : '',
-        preview.automatic
-          ? preview.automatic + ' durch Regeln zugeordnet'
+        preview.automatic ? preview.automatic + ' durch Regeln zugeordnet' : '',
+        preview.learned.length
+          ? sum(preview.learned, (x) => x.count) +
+            ' gelernt und automatisch zugeordnet:\n' +
+            learnedText(preview.learned)
           : '',
         preview.unknown.length
           ? preview.unknown.length +
@@ -427,6 +434,14 @@ function apply() {
             </option>
             <option :value="false">Vor dem Import prüfen</option>
           </select></label
+        >
+        <label v-if="!repair" class="check"
+          ><input type="checkbox" v-model="learn" :disabled="busy" />Bekannte
+          Buchungen automatisch zuordnen</label
+        >
+        <small v-if="!repair && learn"
+          >Gilt ab drei früheren Buchungen mit ähnlichem Text, die alle dieselbe
+          Kategorie haben. Amazon und PayPal bleiben offen.</small
         >
         <p v-if="(!repair && defer) || fill">
           <template v-if="first"

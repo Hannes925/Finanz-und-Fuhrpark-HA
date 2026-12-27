@@ -362,6 +362,10 @@ def import_bank(db, s, header, table, body):
         best = {c for t, c in hits if len(t) == len(hits[0][0])}
         return best.pop() if len(best) == 1 else ""
 
+    learned = None
+    if body.get("learn") is True and not repair:
+        from learning import Learned
+        learned = Learned(db, s, transactions)
     fits = {}
 
     def usable_category(category):
@@ -474,13 +478,16 @@ def import_bank(db, s, header, table, body):
                 if old["bankId"].startswith("pair:"):
                     skipped += 1
                     continue
-                value = dict(old)
+                value = dict(old, learned=False)
                 if fill and old["category"]:
                     skipped += 1
                     continue
             if not fill:
                 value["note"] = note
             rule = "" if repair or text("main") and text("sub") else ruled(fold(label + " " + note))
+            guess = ""
+            if learned and not rule and not (text("main") and text("sub")) and str(i) not in choices:
+                guess = learned.category(value)
             candidates = categories.get((norm(text("main")), norm(text("sub"))), [])
             key = str(i)
             if len(candidates) == 1:
@@ -493,6 +500,8 @@ def import_bank(db, s, header, table, body):
             elif rule:
                 value["category"] = rule
                 automatic += 1
+            elif guess:
+                value.update(category=guess, learned=True)
             elif defer or fill:
                 category = auto.resolve(db, s, raw("main"), raw("sub"))
                 if category:
@@ -552,6 +561,7 @@ def import_bank(db, s, header, table, body):
         duplicates=duplicates,
         ignored=ignored,
         automatic=automatic,
+        learned=learned.report() if learned else [],
         savingsOpen=savings_open,
         transfers=transfers,
         destinations=sorted(destinations),

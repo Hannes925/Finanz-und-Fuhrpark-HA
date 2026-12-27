@@ -26,7 +26,7 @@ async def lifespan(app):
                     v.lock.release()
 
     task = asyncio.create_task(cleanup())
-    print("Finanz und Fuhrpark V3.2.1 bereit", flush=True)
+    print("Finanz und Fuhrpark V3.3.0 bereit", flush=True)
     try:
         yield
     finally:
@@ -166,7 +166,7 @@ def api(action: str, body: dict, authorization: str = Header(default="")):
                     "save",
                     "bulk", "category-group", "category-save",
                     "match",
-                    "unassign", "rule",
+                    "unassign", "rule", "learn", "pair", "unpair",
                     "delete",
                     "transfer",
                     "import",
@@ -190,7 +190,10 @@ def api(action: str, body: dict, authorization: str = Header(default="")):
                     v.check(isinstance(ids, list) and len(ids) <= 1000)
                     return [l.one(db, s, ident, "parts") for ident in ids]
                 if action == "save":
-                    return l.put(db, s, k, body["value"])
+                    value = body["value"]
+                    if k == "tx":  # Saved by hand counts as confirmed.
+                        value = dict(value, learned=False)
+                    return l.put(db, s, k, value)
                 if action == "category-save":
                     from category_catalog import save_group
                     l.key(s, "categories")
@@ -206,9 +209,21 @@ def api(action: str, body: dict, authorization: str = Header(default="")):
                         v.check(
                             record["rev"] == item["rev"], "Liste wurde geändert.", 409
                         )
-                        record["category"] = body["category"]
+                        record.update(category=body["category"], learned=False)
                         l.put(db, s, "tx", record)
                     return {}
+                if action == "learn":
+                    from learning import assign_open
+                    l.key(s, "tx")
+                    return x.previewed(db, body.get("preview"), lambda: assign_open(db, s, body))
+                if action == "pair":
+                    return l.pair(db, s, body)
+                if action == "unpair":
+                    return l.unpair(db, s, body["value"])
+                if action == "suggest":
+                    from learning import suggestions
+                    l.key(s, "tx")
+                    return suggestions(db, s, body)
                 if action == "unassign":
                     l.key(s, "tx")
                     return l.unassign(db, s, body["changes"], body.get("note"))

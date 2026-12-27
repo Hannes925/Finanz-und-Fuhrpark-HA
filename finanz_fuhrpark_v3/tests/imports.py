@@ -181,6 +181,96 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     assert strip(before) == strip(get("tx"))
     print("PASS rules, undo, savings, bank IDs")
 
+    # Learning from earlier bookings.
+    j = account("Lernen")
+    head = "Datum;Buchungstext;Betrag;Hauptkategorie;Unterkategorie\n"
+    past = "".join(f"0{i}.10.2026;{t};-{i},00;Haushalt;{k}\n" for i in range(1, 4) for t, k in [
+        (f"BILLA DANKT 04{i} K1 0{i}.10.", "Lebensmittel"), (f"AMZN Mktp DE 30{i}-1", "Lebensmittel"),
+        (f"PAYPAL *Shop {i}", "Lebensmittel"), ("ÜBERWEISUNG", "Lebensmittel"), (f"KINO {i}", "Café")])
+    past += "04.10.2026;KINO 4;-5,00;Haushalt;Lebensmittel\n05.10.2026;BIPA 1;-5,00;Haushalt;Café\n06.10.2026;BIPA 2;-5,00;Haushalt;Café\n"
+    assert not bank(j, head + past)[1]["unassigned"]
+    late = "".join(f"0{i}.11.2026;{t};{v},00;;\n" for i, (t, v) in enumerate([
+        ("BILLA DANKT 0999 K1 30.10.", -7), ("AMZN Mktp DE 305-1", -7), ("PAYPAL *Shop 9", -7), ("ÜBERWEISUNG", -7),
+        ("KINO 9", -7), ("BIPA 3", -7), ("BILLA DANKT 0999", 7)], 1))
+    r = bank(j, head + late, learn=True, preview=True)[1]
+    assert r["unassigned"] == 6 and [(x["name"], x["count"]) for x in r["learned"]] == [("billa dankt", 1)]
+    assert bank(j, head + late)[1]["unassigned"] == 7
+    r = api("learn", target=j["id"], preview=True)
+    assert r["updated"] == 1 and not any(t["learned"] for t in get("tx"))
+    assert api("learn", target=j["id"]) == r and api("learn", target=j["id"])["updated"] == 0
+    hit = next(t for t in get("tx") if t["learned"])
+    assert hit["category"] == food["id"] and "0999" in hit["name"] and hit["amount"] == -700
+    # Correcting it makes the merchant ambiguous.
+    assert not save("tx", **dict(hit, category=fun["id"]))["learned"]
+    r = bank(j, head + "20.11.2026;BILLA DANKT 5;-1,00;;\n21.11.2026;BILLA DANKT 6;-1,00;Haushalt;Lebensmittel\n", learn=True)[1]
+    assert r["unassigned"] == 1 and not r["learned"]
+    # Policies of one insurer are told apart by the number in the purpose. Invoices are not.
+    u = account("Polizzen")
+    auto, home = save("categories", parent="Versicherung", name="Auto"), save("categories", parent="Versicherung", name="Haushalt")
+    head = "Datum;Buchungstext;Betrag;Hauptkategorie;Unterkategorie;Verwendungszweck\n"
+    def policy(day, no, sub="", text="UNIQA OESTERREICH", bill=0):
+        main_ = "Versicherung" if sub else ""
+        return f"{day};{text};-50,00;{main_};{sub};Polizze {no} Prämie {day[3:]} Mandat AT55ZZZ00000012345 Rechnung {700000 + bill} vom {day}\n"
+    past = "".join(policy(f"0{m}.0{m}.2026", no, sub, bill=10 * m + k) for m in range(1, 5)
+                   for k, (no, sub) in enumerate([("2104/001234-5", "Auto"), ("2104/009999-1", "Haushalt")]))
+    past += "".join(policy(f"1{m}.0{m}.2026", "88 123 4", "Auto", "SEPA LASTSCHRIFT", 90 + m) for m in range(1, 4))
+    assert not bank(u, head + past)[1]["unassigned"]
+    new = [policy("01.06.2026", "2104/001234-5", bill=60), policy("01.06.2026", "2104/009999-1", bill=61),
+           policy("01.06.2026", "2104/007777-7", bill=62), policy("02.06.2026", "88 123 4", "", "SEPA LASTSCHRIFT", 63)]
+    r = bank(u, head + "".join(new), learn=True)[1]
+    assert [t["category"] for t in of(u)[-4:]] == [auto["id"], home["id"], "", auto["id"]], r["learned"]
+    hints = api("suggest", target=u["id"])
+    assert len(hints) == 1
+    v = account("Rechnungen")
+    past = "".join(f"0{m}.0{m}.2026;WIEN ENERGIE;-9,00;Versicherung;Haushalt;Kundennummer 5551234 Rechnung 90000{m} vom 0{m}.0{m}.2026\n" for m in range(1, 4))
+    bank(v, head + past)
+    bank(v, head + "05.05.2026;WIEN ENERGIE;-8,00;;;Kundennummer 5551234 Rechnung 900009 vom 05.05.2026\n", learn=True)
+    assert of(v)[-1]["category"] == home["id"] and of(v)[-1]["learned"]
+    print("PASS learning, policies, invoices, Amazon and PayPal excluded")
+
+    head = "Datum;Buchungstext;Betrag;Hauptkategorie;Unterkategorie\n"
+    # Transfers by hand: two accounts with one savings account each.
+    api("start-empty", password="demo-bank", confirmation="LEER", counts=api("reset-info")["counts"])
+    c.headers["authorization"] = "Bearer " + api("login", password="demo-bank")["token"]
+    api("unlock", pin="1234")
+    s1, s2 = account("Sparkonto Eins"), account("Rücklage Zwei")
+    k1, k2 = account("Giro Eins", savings=s1["id"]), account("Giro Zwei", savings=s2["id"])
+    head = "Datum;Buchungstext;Betrag\n"
+    bank(k1, head + "01.12.2026;An Zwei;-100,00\n02.12.2026;Sparen;-40,00\n")
+    bank(k2, head + "03.12.2026;Von Eins;100,00\n03.12.2026;Fremd;99,00\n")
+    ref = lambda t: dict(id=t["id"], rev=t["rev"])
+    start = strip(get("tx"))
+    a1, a2 = of(k1)
+    b1, b2 = of(k2)
+    api("pair", 400, value=ref(a1), to=k2["id"], partner=ref(b2))
+    for wrong in (s2, k1):
+        api("pair", 400, value=ref(a1), to=wrong["id"])
+    x1, x2 = api("pair", value=ref(a1), to=k2["id"], partner=ref(b1))
+    assert x1["bankId"] == "pair:" + x2["id"] and x2["bankId"] == "pair:" + x1["id"] and len(get("tx")) == 4
+    api("pair", 400, value=ref(x1), to=k2["id"])
+    assert bank(k2, head + "03.12.2026;Von Eins;100,00\n")[1]["duplicates"]
+    y1, y2 = api("pair", value=ref(a2), to=s1["id"])
+    assert of(s1)[0]["amount"] == 4000 and len(get("tx")) == 5
+    # The statement of the savings account does not add it again.
+    assert bank(s1, head + "02.12.2026;Gutschrift;40,00\n")[1]["duplicates"][0]["reason"] == "pair"
+    api("unpair", value=ref(y2))
+    api("unpair", value=ref(x2))
+    assert strip(get("tx")) == start
+    day_ = dict(amount=100, date="2026-12-05")
+    api("transfer", value=dict(day_, account=s1["id"], to=k1["id"]))
+    api("transfer", value=dict(day_, account=k1["id"], to=k2["id"]))
+    for wrong in ((s1, s2), (s1, k2), (k1, s2), (s2, k1)):
+        assert "verknüpften" in api("transfer", 400, value=dict(day_, account=wrong[0]["id"], to=wrong[1]["id"]))["error"]
+    manual = next(t for t in of(k1) if t["amount"] == -100)
+    api("unpair", 400, value=ref(manual))
+    print("PASS transfers by hand and savings links")
+    food, fun = [save("categories", parent="Haushalt", name=n) for n in ("Lebensmittel", "Café")]
+    f = account("Neu")
+    for n, cat in enumerate((food, fun)):
+        save("tx", account=f["id"], date="2026-12-01", name=f"T{n}", amount=-100, category=cat["id"])
+    for n in ("a1", "b2"):
+        save("rules", name=n, category=fun["id"])
+
     # A locked category stays on old bookings and is refused for new ones.
     save("categories", **dict(food, approved=False))
     t = next(t for t in get("tx") if t["category"] == food["id"])

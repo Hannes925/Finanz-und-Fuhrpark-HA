@@ -1,3 +1,12 @@
+# 3.3.0
+
+- Selbstlernende Zuordnung: Ab drei gleich zugeordneten Buchungen mit ähnlichem Text ordnet die App weitere selbst zu, beim Import und auf Knopfdruck für offene Buchungen. Amazon und PayPal sind ausgenommen.
+- Der Verwendungszweck zählt mit: Wiederkehrende Nummern wie Polizzennummern trennen Verträge beim selben Empfänger.
+- Nicht erkannte Umbuchungen von Hand zuordnen: vorhandene Gegenbuchung verknüpfen oder anlegen, später wieder lösen.
+- Ein Sparkonto bucht nur mit seinem verknüpften Konto um.
+- Automatische Zuordnungen sind gekennzeichnet und lassen sich filtern.
+- In geöffneten Umbuchungen steht wieder der Betrag statt „NaN“.
+
 # 3.2.1
 
 - Nur der erste Import legt Kategorien an. Folgeimporte verwenden ausschließlich vorhandene, freigegebene Kategorien. Buchungen mit unbekannter Kategorie werden importiert und stehen unter „Nicht zugeordnet“.

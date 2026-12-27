@@ -18,7 +18,7 @@ SCHEMA = {
     "orders": "name date:d invoice shipping:c discount:c items:lines",
     "accounts": "name start:d opening:c savings catalog:b bankColumns",
     "categories": "name parent approved:b",
-    "tx": "account:@accounts date:d name amount:c category:@categories note bankId sourceRef importMain importSub importKey",
+    "tx": "account:@accounts date:d name amount:c category:@categories note bankId sourceRef importMain importSub importKey learned:b",
     "rules": "name category:@categories",
     "matches": "tx:@tx target:target",
 }
@@ -389,7 +389,7 @@ def unassign(db, s, changes, note=None):
                   "Umbuchungen als Paar löschen und neu anlegen.")
             db.execute("DELETE FROM records WHERE id=?", (other["id"],))
             t["bankId"], t["sourceRef"] = t["sourceRef"], ""
-        t["category"] = ""
+        t["category"], t["learned"] = "", False
         if note and note["id"] == t["id"]:
             t["note"] = note["text"]
         put(db, s, "tx", t, True)
@@ -410,9 +410,89 @@ def apply_rule(db, s, value):
     return {"rule": rule, "changed": changed}
 
 
+def is_savings_account(accounts, a):
+    return "sparkonto" in a["name"].casefold() or any(x.get("savings") == a["id"] for x in accounts)
+
+
+def check_transfer(accounts, source, target):
+    """A savings account only exchanges money with the account it is linked to."""
+    by_id = {a["id"]: a for a in accounts}
+    check(source in by_id and target in by_id, "Konto auswählen.")
+    check(source != target, "Anderes Zielkonto wählen.")
+    for saving, other in ((source, target), (target, source)):
+        if not is_savings_account(accounts, by_id[saving]):
+            continue
+        name = by_id[saving]["name"]
+        owners = [a["id"] for a in accounts if a.get("savings") == saving]
+        if owners:
+            check(other in owners, f"„{name}“ kann nur mit dem verknüpften Konto umbuchen: "
+                  + ", ".join(by_id[o]["name"] for o in owners))
+        else:
+            alone = sum(is_savings_account(accounts, a) for a in accounts) == 1
+            check(alone and not by_id[other].get("savings"),
+                  f"„{name}“ bitte zuerst in den Kontoeinstellungen des zugehörigen Kontos verknüpfen.")
+
+
+def free_booking(db, s, item):
+    t = one(db, s, item["id"], "tx")
+    check(t["rev"] == item["rev"], "Zwischenzeitlich geändert. Bitte neu laden.", 409)
+    check(not t["bankId"].startswith("pair:"), "Buchung gehört bereits zu einer Umbuchung.")
+    check(not db.execute("SELECT 1 FROM edges e JOIN records r ON r.id=e.src "
+                         "WHERE e.dst=? AND r.kind='matches'", (t["id"],)).fetchone(),
+          "Zuerst den Fuhrparkabgleich dieser Buchung lösen.")
+    return t
+
+
+def mark_original(t):
+    """Imported or entered bookings survive when a transfer is dissolved."""
+    from bank_import import import_key
+    t["importKey"] = t.get("importKey") or import_key(t["date"], t["amount"], t["name"])
+
+
+def pair(db, s, body):
+    """Turn a booking into a transfer, with an existing or a new counter entry."""
+    t = free_booking(db, s, body["value"])
+    check_transfer(rows(db, s, "accounts"), t["account"], body["to"])
+    if body.get("partner"):
+        other = free_booking(db, s, body["partner"])
+        check(other["account"] == body["to"] and other["amount"] == -t["amount"],
+              "Die Gegenbuchung passt nicht zu Konto und Betrag.")
+        mark_original(other)
+    else:
+        other = dict(id=secrets.token_hex(16), account=body["to"], date=t["date"], name=t["name"],
+                     amount=-t["amount"], note=t["note"], category=t["category"], bankId="")
+    mark_original(t)
+    for a, b in ((t, other), (other, t)):
+        a["sourceRef"], a["partner"] = a["bankId"], b["id"]
+    for a in (t, other):
+        a["bankId"] = "pair:" + a.pop("partner")
+        a["learned"] = False
+        put(db, s, "tx", a, True)
+    return [one(db, s, x["id"], "tx") for x in (t, other)]
+
+
+def unpair(db, s, item):
+    """Undo pair(). Counter entries that were only created for it are removed."""
+    t = one(db, s, item["id"], "tx")
+    check(t["rev"] == item["rev"], "Zwischenzeitlich geändert. Bitte neu laden.", 409)
+    check(t["bankId"].startswith("pair:"), "Buchung ist keine Umbuchung.")
+    sides = [t, one(db, s, t["bankId"][5:], "tx")]
+    check(any(x["importKey"] or x["sourceRef"] for x in sides),
+          "Diese Umbuchung wurde als Paar angelegt. Bitte löschen statt lösen.")
+    for x in sides:
+        if not (x["importKey"] or x["sourceRef"]):
+            db.execute("DELETE FROM records WHERE id=?", (x["id"],))
+            continue
+        x["bankId"], x["sourceRef"] = x["sourceRef"], ""
+        if x["category"] and is_saving(one(db, s, x["category"], "categories")):
+            x["category"] = ""
+        put(db, s, "tx", x, True)
+    return {"ok": True}
+
+
 def transfer(db, s, v):
     a, b = secrets.token_hex(16), secrets.token_hex(16)
-    check(v["account"] != v["to"], "Anderes Zielkonto wählen.")
+    check_transfer(rows(db, s, "accounts"), v["account"], v["to"])
     amount = abs(v["amount"])
     check(plausible(v["date"]), "Datum prüfen.")
     for id, other, account, n in [
@@ -450,7 +530,8 @@ def savings_target(accounts, account):
         return "sparkonto" in a["name"].casefold()
     if savings(source) or any(a.get("savings") == account for a in accounts):
         return ""
-    options = [a for a in accounts if savings(a)]
+    # A linked savings account belongs to the account it is linked to.
+    options = [a for a in accounts if savings(a) and not any(x.get("savings") == a["id"] for x in accounts)]
     check(len(options) == 1, "Bitte unter Kontoeinstellungen das Sparkonto für Sparen / Sparen auswählen.")
     return options[0]["id"]
 
@@ -460,6 +541,7 @@ def book_savings(db, s, source, target):
                          "WHERE e.dst=? AND r.kind='matches'", (source["id"],)).fetchone(),
           "Zuerst den Fuhrparkabgleich dieser Buchung lösen.")
     other = secrets.token_hex(16)
+    mark_original(source)
     source["sourceRef"] = source.get("bankId", "")
     source["bankId"] = "pair:" + other
     saved = put(db, s, "tx", source, True)

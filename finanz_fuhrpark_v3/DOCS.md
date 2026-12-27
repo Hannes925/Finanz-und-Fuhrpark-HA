@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.2.1
+# Finanz und Fuhrpark 3.3.0
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.2.1. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.3.0. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -89,9 +89,27 @@ Beim Zuordnen schlägt die App die Kategorie vor, die bei ähnlichen Buchungen �
 
 Mit **Künftig automatisch zuordnen** entsteht eine Regel, zum Beispiel „HOFER DANKT“ → Haushalt / Lebensmittel. Sie gilt für alle Konten, sofort für offene Buchungen und danach bei jedem Import. Vollständige Kategorien aus der Datei haben Vorrang. Regeln unter **Finanzen → Einstellungen → Zuordnungsregeln** ändern oder löschen.
 
+### Selbstlernende Zuordnung
+
+Wurden mindestens drei Buchungen mit ähnlichem Text zugeordnet und haben alle dieselbe Kategorie, ordnet die App weitere davon selbst zu. Sie lernt aus allen bereits zugeordneten Buchungen aller Konten, auch aus dem ersten Import. Einnahmen und Ausgaben zählen getrennt. Steht im Buchungstext nur „Lastschrift“ oder Ähnliches, nutzt sie die ersten Wörter des Verwendungszwecks. Kommt derselbe Text in verschiedenen Kategorien vor, bleibt die Buchung offen.
+
+**Nummern im Verwendungszweck** unterscheiden Verträge beim selben Empfänger, etwa die Polizzennummern für Auto und Haushalt bei UNIQA. Sobald eine Nummer mehrmals vorkommt, lernt die App die Kategorie je Nummer. Eine neue Polizze bleibt daher zunächst offen. Einmalige Nummern wie Rechnungs- oder Belegnummern, Datumsangaben und Beträge werden ignoriert.
+
+Beim Import steuert das die Option **Bekannte Buchungen automatisch zuordnen**. Für bereits vorhandene offene Buchungen gibt es unter **Nicht zugeordnet** die gleichnamige Schaltfläche. Beide zeigen vor dem Speichern, was wohin zugeordnet wird. Kategorien aus der Datei und eigene Regeln haben Vorrang.
+
+**Amazon und PayPal** sind ausgenommen, ebenso Texte ohne erkennbaren Empfänger wie „Überweisung“ und die Kategorie Sparen / Sparen. Vorschläge beim Zuordnen und selbst angelegte Regeln funktionieren dort weiterhin.
+
+Automatische Zuordnungen sind in der Liste mit „automatisch“ gekennzeichnet und über **Filter → Nur automatisch gelernte Zuordnungen** zu finden. Zum Korrigieren die Buchung öffnen und eine andere Kategorie speichern. Danach gilt der Text als uneinheitlich und wird nicht mehr selbst zugeordnet. Automatische Zuordnungen zählen selbst nicht als Lernbeispiel, solange sie nicht von Hand gespeichert wurden.
+
 ## Sparen
 
 Das Sparkonto zuerst unter **Konten** anlegen. Im Ausgangskonto unter **Kontoeinstellungen → Sparkonto für Sparen / Sparen** das Ziel wählen. Ohne feste Auswahl erkennt die App genau ein Konto mit „Sparkonto“ im Namen. Bei mehreren Konten die Zuordnung für jedes Ausgangskonto festlegen. Wenn beide Kategorien „Sparen“ heißen, erzeugt die App beim Import, Korrigieren und Zuordnen eine Umbuchung mit umgekehrtem Vorzeichen auf dem Sparkonto. Der Verwendungszweck bleibt auf beiden Seiten erhalten. Umbuchungen sind von Einnahmen und Ausgaben ausgenommen.
+
+### Umbuchungen von Hand
+
+Eine importierte Buchung öffnen und **Als Umbuchung zuordnen** wählen, auch im Ablauf unter **Nicht zugeordnet**. Danach das andere Konto auswählen. Gibt es dort eine Buchung mit umgekehrtem Betrag im Abstand von höchstens sieben Tagen, wird sie vorgeschlagen und verknüpft. Sonst legt die App die Gegenbuchung an. Umbuchungen zählen nicht als Einnahme oder Ausgabe. **Umbuchung lösen** macht das rückgängig, importierte Buchungen bleiben erhalten.
+
+Ein Sparkonto kann nur mit dem Konto umbuchen, in dessen Kontoeinstellungen es ausgewählt ist, nicht mit anderen Konten und nicht direkt mit einem zweiten Sparkonto. Als Sparkonto gilt jedes so verknüpfte Konto und jedes mit „Sparkonto“ im Namen. Bei zwei Sparkonten daher zuerst beide in den Einstellungen ihrer Konten auswählen.
 
 Bereits separat importierte Sparkontobewegungen vorab prüfen. Abweichende Texte und Buchungstage können die Erkennung einer schon gebuchten Gegenbewegung verhindern. Gegenbuchungen nicht zusätzlich manuell eintragen.
 
