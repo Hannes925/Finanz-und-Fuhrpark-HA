@@ -18,7 +18,7 @@ SCHEMA = {
     "orders": "name date:d invoice shipping:c discount:c items:lines",
     "accounts": "name start:d opening:c savings catalog:b bankColumns",
     "categories": "name parent approved:b",
-    "tx": "account:@accounts date:d name amount:c category:@categories note bankId sourceRef importMain importSub importKey learned:b",
+    "tx": "account:@accounts date:d name amount:c category:@categories note bankId sourceRef importMain importSub importKey learned:b declined:b released:b",
     "rules": "name category:@categories",
     "matches": "tx:@tx target:target",
 }
@@ -374,6 +374,9 @@ def remove(db, s, k, v):
               "Bitte zuerst die Sparkonto-Zuordnung lösen.")
     if k in ("orders", "service"):
         movement(db, s, k, item, {})
+    if k == "matches":
+        # Removed on purpose, so it is not offered ticked again.
+        put(db, s, "tx", dict(one(db, s, item["tx"], "tx"), released=True), True)
     if k == "tx" and item.get("bankId", "").startswith("pair:"):
         partner = one(db, s, item["bankId"][5:], k)
         check(partner["bankId"] == "pair:" + item["id"])

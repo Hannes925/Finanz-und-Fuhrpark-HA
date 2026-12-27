@@ -26,7 +26,7 @@ async def lifespan(app):
                     v.lock.release()
 
     task = asyncio.create_task(cleanup())
-    print("Finanz und Fuhrpark V3.3.1 bereit", flush=True)
+    print("Finanz und Fuhrpark V3.4.0 bereit", flush=True)
     try:
         yield
     finally:
@@ -166,7 +166,7 @@ def api(action: str, body: dict, authorization: str = Header(default="")):
                     "save",
                     "bulk", "category-group", "category-save",
                     "match",
-                    "unassign", "rule", "learn", "pair", "unpair",
+                    "unassign", "rule", "learn", "pair", "unpair", "insurance",
                     "delete",
                     "transfer",
                     "import",
@@ -216,6 +216,10 @@ def api(action: str, body: dict, authorization: str = Header(default="")):
                     from learning import assign_open
                     l.key(s, "tx")
                     return x.previewed(db, body.get("preview"), lambda: assign_open(db, s, body))
+                if action == "insurance":
+                    from matching import link_insurance
+                    l.key(s, "matches")
+                    return x.previewed(db, body.get("preview"), lambda: link_insurance(db, s, body))
                 if action == "pair":
                     return l.pair(db, s, body)
                 if action == "unpair":
@@ -234,6 +238,8 @@ def api(action: str, body: dict, authorization: str = Header(default="")):
                     l.key(s, "matches")
                     for pair in body["pairs"]:
                         l.put(db, s, "matches", pair)
+                    for id in body.get("release", []):
+                        l.put(db, s, "tx", dict(l.one(db, s, id, "tx"), released=True), True)
                     return {}
                 if action == "transfer":
                     return l.transfer(db, s, body["value"])

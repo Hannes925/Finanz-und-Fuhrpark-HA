@@ -1,3 +1,4 @@
+import { answerPick } from './pick';
 import { computed, shallowReactive, ref, watch } from 'vue';
 export type Row = Record<string, any>;
 export const fleet = [
@@ -222,6 +223,7 @@ let token = '',
   epoch = 0;
 export function clear(all = false) {
   epoch++;
+  answerPick(null);
   unlocked.value = false;
   for (const k of all ? [...fleet, ...finance] : finance) records[k] = [];
   if (all) {

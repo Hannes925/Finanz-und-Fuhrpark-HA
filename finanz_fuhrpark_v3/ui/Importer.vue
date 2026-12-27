@@ -12,6 +12,8 @@ import {
   error,
   learnedText,
 } from './model';
+import { findMatches, offerLinks } from './matching';
+import { grouped, pick, type PickRow } from './pick';
 import { computed, watch } from 'vue';
 import { onBack } from './back';
 import { ref } from 'vue';
@@ -55,6 +57,9 @@ const proposing = ref(false),
 const doubles = ref<Row[]>([]),
   keep = ref<number[]>([]),
   checkedDoubles = ref(false);
+// Rows whose known category was unticked, once the list has been answered.
+let decline: number[] = [],
+  checkedLearned = false;
 const reasons: Record<string, string> = {
   content: 'Gleiches Datum, gleicher Betrag und Text',
   pair: 'Passt zu einer vorhandenen Umbuchung',
@@ -117,6 +122,8 @@ function proceed() {
 function reset() {
   proposing.value = reviewed.value = checkedDoubles.value = false;
   doubles.value = [];
+  decline = [];
+  checkedLearned = false;
   keep.value = [];
   suggestions.value = [];
   selection.value = [];
@@ -228,12 +235,32 @@ function apply() {
       approvals: approvals.value,
       keep: keep.value,
       learn: learn.value,
+      decline,
     };
     if (props.kind === 'tx') {
-      const preview = await call('import', { ...input, preview: true });
+      let preview = await call('import', { ...input, preview: true });
       if (preview.duplicates.length && !checkedDoubles.value) {
         doubles.value = preview.duplicates;
         return;
+      }
+      if (preview.learnedRows.length && !checkedLearned) {
+        const chosen = await pick({
+          title: 'Bekannte Buchungen zuordnen',
+          action: 'zuordnen',
+          groups: grouped(
+            preview.learnedRows as Row[],
+            (x) => x.group,
+            (x) => x as PickRow,
+          ),
+        });
+        if (!chosen) return reset();
+        checkedLearned = true;
+        decline = preview.learnedRows
+          .filter((x: Row) => !chosen.has(x.id))
+          .map((x: Row) => Number(x.id));
+        input.decline = decline;
+        if (decline.length)
+          preview = await call('import', { ...input, preview: true });
       }
       if (
         !preview.first &&
@@ -386,7 +413,9 @@ function apply() {
     }
     const r = await call('import', input);
     await load(
-      props.kind === 'tx' ? ['categories', 'accounts', 'tx'] : [props.kind],
+      props.kind === 'tx'
+        ? ['categories', 'accounts', 'tx', 'matches']
+        : [props.kind],
     );
     reset();
     emit('imported', r.unassigned || 0);
@@ -396,7 +425,18 @@ function apply() {
       r.skipped +
       ' übersprungen' +
       (r.unassigned ? ' · ' + r.unassigned + ' nicht zugeordnet' : '');
+    if (props.kind === 'tx') await offer();
   });
+}
+async function offer() {
+  const found = findMatches(7).filter(
+    (x) => x.candidate?.kind === 'fuel' && !x.t.released,
+  );
+  const p = await call('insurance', { preview: true });
+  const insured = p.rows.filter((x: Row) => !x.off);
+  if (!found.length && !insured.length) return;
+  const n = await offerLinks(found, insured);
+  if (n) message.value = n + ' Buchung(en) mit dem Fuhrpark verbunden';
 }
 </script>
 <template>

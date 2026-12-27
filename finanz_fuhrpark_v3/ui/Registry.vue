@@ -36,7 +36,6 @@ import {
   sum,
   find,
   type Row,
-  learnedText,
   openReasons,
   call,
   load,
@@ -45,6 +44,7 @@ import {
   message,
 } from './model';
 import Editor from './Editor.vue';
+import { grouped, pick, type PickRow } from './pick';
 import Importer from './Importer.vue';
 const props = defineProps<{ kind: string; accountId?: string }>();
 const emit = defineEmits<{ openAccount: [id?: string]; back: [] }>();
@@ -105,15 +105,17 @@ function learn() {
         openReasons(p.open);
       return;
     }
-    if (
-      !confirm(
-        p.updated +
-          ' offene Buchung(en) wie frühere zuordnen?\n' +
-          learnedText(p.items),
-      )
-    )
-      return;
-    const r = await call('learn', input);
+    const chosen = await pick({
+      title: 'Bekannte Buchungen zuordnen',
+      action: 'zuordnen',
+      groups: grouped(
+        p.rows as Row[],
+        (x) => x.group,
+        (x) => x as PickRow,
+      ),
+    });
+    if (!chosen) return;
+    const r = await call('learn', { ...input, only: [...chosen] });
     await load(['tx']);
     message.value = r.updated + ' Buchungen automatisch zugeordnet';
   });

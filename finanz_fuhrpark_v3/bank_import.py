@@ -362,6 +362,10 @@ def import_bank(db, s, header, table, body):
         best = {c for t, c in hits if len(t) == len(hits[0][0])}
         return best.pop() if len(best) == 1 else ""
 
+    decline = body.get("decline", [])
+    check(isinstance(decline, list) and all(type(i) is int for i in decline), "Auswahl prüfen.")
+    decline = set(decline)
+    learned_rows = []
     learned = None
     if body.get("learn") is True and not repair:
         from learning import Learned
@@ -488,6 +492,11 @@ def import_bank(db, s, header, table, body):
             guess = ""
             if learned and not rule and not (text("main") and text("sub")) and str(i) not in choices:
                 guess = learned.category(value)
+                if guess:
+                    learned_rows.append(dict(learned.row(value, guess), id=str(i)))
+                if guess and i in decline:
+                    guess = ""
+                    value["declined"] = True
             candidates = categories.get((norm(text("main")), norm(text("sub"))), [])
             key = str(i)
             if len(candidates) == 1:
@@ -552,6 +561,7 @@ def import_bank(db, s, header, table, body):
     check(added + updated + skipped or issues, "Keine Buchungen gefunden. Spalten und Kopfzeile prüfen.")
     check(not approvals or added + updated or issues, "Keine passenden Buchungen für die Freigabe.")
     return dict(
+        learnedRows=learned_rows,
         added=added, unassigned=unassigned,
         updated=updated,
         skipped=skipped,

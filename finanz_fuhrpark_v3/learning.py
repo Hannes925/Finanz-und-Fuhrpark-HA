@@ -8,13 +8,14 @@ A number that occurs once, such as an invoice, says nothing and is ignored.
 from collections import Counter, defaultdict
 from datetime import date
 import re
+from vault import check
 from ledger import fold, is_saving, one, put, rows
 
 NEEDED = 3
 # Bought items differ every time, so the merchant says nothing about them.
 EXCLUDED = re.compile(r"amazon|amzn|pay\s?pal|\bpp[*.]", re.I)
 NOISE = set(
-    "um am uhr nr vom bis pk bankcard karte eur sagt danke at "
+    "pos um am uhr nr vom bis pk bankcard karte eur sagt danke at "
     "jänner januar februar feber märz april mai juni juli august september oktober november dezember".split()
 )
 # A text made of these words only does not name a merchant.
@@ -38,10 +39,13 @@ PLATE = re.compile(
     r"(?i:\b(?:wechsel|w)?[\s-]?(?:kz|kfz-kz|kennz(?:eichen)?)\b)[\s.:#-]*"
     r"([A-ZÄÖÜ]{1,3}[ -]?(?:[A-Z]{1,2} ?)?\d{1,6}(?: ?[A-Z]{1,3})?)\b"
     r"|(?<![\w/.-])([A-ZÄÖÜ]{1,2}-\d{1,5} ?[A-Z]{1,3})(?![\w-])")
+# Card payments carry branch and terminal numbers.
+CARD = re.compile(r"\b(?:pos|bankomat\w*|bankcard|karten?\w*|maestro|mastercard|visa|dankt|sagt|k\d{1,2})\b", re.I)
 PLAIN = re.compile(r"(?<![\w/.-])[A-Za-z]{0,4}\d[\d/.-]*\d(?![\w])")
 
 
 def numbers(t):
+    """Numbers that name a contract, and others that only may do so."""
     text = MONEY.sub(" | ", DATES.sub(" | ", t["name"] + " \n " + t["note"]))
     found = set()
     for m in PLATE.finditer(text):
@@ -51,11 +55,14 @@ def numbers(t):
         n = re.sub(r"\D", "", m[1])
         if len(n) >= 4:
             found.add(n)
+    weak = set()
+    if CARD.search(t["name"]):
+        return frozenset(found), frozenset()
     for m in PLAIN.finditer(LABELLED.sub(" | ", text)):
         n = re.sub(r"\D", "", m[0])
         if len(n) >= 6 and not is_date(n):
-            found.add(n)
-    return frozenset(found)
+            weak.add(n)
+    return frozenset(found), frozenset(weak - found)
 
 
 def is_date(n):
@@ -104,14 +111,17 @@ class Learned:
         self.recurring = {}
         self.groups = defaultdict(Counter)
         for key, entries in self.entries.items():
-            count = Counter(n for found, _ in entries for n in found)
-            self.recurring[key] = {n for n, c in count.items() if c > 1}
+            count = Counter(n for (sure, weak), _ in entries for n in sure | weak)
+            # An unlabelled number matters only where the merchant alone is not enough.
+            mixed = len({c for _, c in entries if c}) > 1
+            self.recurring[key] = {n for n, c in count.items() if c > 1
+                                   and (mixed or any(n in sure for (sure, _), _ in entries))}
             for found, category in entries:
                 if category:
                     self.groups[self.group(key, found)][category] += 1
 
     def group(self, key, found):
-        return key, frozenset(found & self.recurring.get(key, set()))
+        return key, frozenset((found[0] | found[1]) & self.recurring.get(key, set()))
 
     def active(self, id):
         c = self.categories.get(id, {})
@@ -139,10 +149,19 @@ class Learned:
             return "", "category"
         if count < NEEDED:
             return "", "few"
-        label = " · ".join([key[1:], *(n if n[0].isalpha() else f"Nr. {n}" for n in sorted(group[1]))])
-        item = self.used.setdefault(group, dict(name=label, category=c["parent"] + " / " + c["name"], count=0))
+        item = self.used.setdefault(group, dict(name=self.label(group), category=c["parent"] + " / " + c["name"], count=0))
         item["count"] += 1
         return id, ""
+
+    def label(self, group):
+        return " · ".join([group[0][1:], *(n if n[0].isalpha() else f"Nr. {n}" for n in sorted(group[1]))])
+
+    def row(self, t, category):
+        """One line of the list the user ticks."""
+        group = self.group(merchant(t)[0], numbers(t))
+        c = self.categories[category]
+        return dict(date=t["date"], name=t["name"], note=t["note"][:200], amount=t["amount"],
+                    group=self.label(group) + " → " + c["parent"] + " / " + c["name"])
 
     def suggest(self, t):
         """Group for similar entries, and the usual category if one prevails."""
@@ -171,6 +190,10 @@ def suggestions(db, s, body):
 
 
 def assign_open(db, s, body):
+    """Assign what is known. `only` holds the ticked ids, the others found stay open."""
+    only = body.get("only")
+    check(only is None or isinstance(only, list), "Auswahl prüfen.")
+    found = []
     account = one(db, s, body["target"], "accounts")
     transactions = rows(db, s, "tx")
     learned = Learned(db, s, transactions)
@@ -185,8 +208,12 @@ def assign_open(db, s, body):
             continue
         category, reason = learned.decide(t)
         if category:
-            put(db, s, "tx", dict(t, category=category, learned=True))
-            updated += 1
+            found.append(dict(learned.row(t, category), id=t["id"], off=t["declined"]))
+            if only is None or t["id"] in only:
+                put(db, s, "tx", dict(t, category=category, learned=True, declined=False))
+                updated += 1
+            elif not t["declined"]:
+                put(db, s, "tx", dict(t, declined=True), True)
         else:
             open_[reason] += 1
-    return dict(updated=updated, items=learned.report(), open=open_)
+    return dict(updated=updated, items=learned.report(), open=open_, rows=found)

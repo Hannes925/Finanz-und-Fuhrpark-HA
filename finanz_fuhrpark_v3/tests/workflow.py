@@ -1,7 +1,7 @@
 """Browser test: Bank Austria import, repeated rows, suggestions, rules, undo, fuel."""
 import os, re, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 plain = lambda s: re.sub(r"[\u00a0\u202f]", " ", s)
 base = Path(__file__).resolve().parents[1]
@@ -166,6 +166,12 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         load(head + row("10.12.2026", "HOFER DANKT 0001 K1 09.12.", "-3,00") + row("10.12.2026", "PAYPAL *X", "-4,00"))
         check("10-lernen")
         click("Importieren")
+        sheet.get_by_text("hofer dankt → Haushalt / Lebensmittel (1)").wait_for()
+        check("14-haken-import")
+        sheet.locator(".group input").nth(1).uncheck()
+        assert sheet.locator(".group input").first.is_checked() is False
+        click("Alle")
+        click("1 zuordnen")
         p.get_by_role("button", name="Nicht zugeordnet (3)").wait_for()
         assert "1 gelernt" in dialogs[-1] and "hofer dankt → Haushalt / Lebensmittel (1)" in dialogs[-1]
         click("Bekannte Buchungen automatisch zuordnen")
@@ -261,6 +267,59 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         click("Speichern")
         sheet.wait_for(state="detached")
         assert "mehr als der bisherige Stand" in dialogs[-1]
+
+        # A bank import links the insurance and offers fuel, one cent off.
+        p.locator("nav").get_by_text("Kennzeichen", exact=True).click()
+        click("Kennzeichen")
+        if not sheet.count():
+            p.locator("button.primary").first.click()
+        p.get_by_label("Kennzeichen", exact=True).fill("XX 123 AB")
+        click("Speichern")
+        sheet.wait_for(state="detached")
+        click("Finanzen")
+        p.fill(".overlay input", "4321")
+        click("Entsperren")
+        click("Konten")
+        p.locator(".row").filter(has_text="Girokonto").click()
+        def detail(day, text, amount, note):
+            return f"{day};{day};{text};;EUR;{amount};{note}\r\n"
+        def cars(extra=""):
+            return head + (detail("02.11.2026", "OMV 1", "-60,01", "") + detail("11.11.2026", "OMV 2", "-60,00", "")
+                           + detail("12.11.2026", "UNIQA", "-50,00", "WECHSELKZ XX-123AB,inkl. VersSt. 12,34")
+                           + detail("13.11.2026", "UNIQA", "-51,00", "WECHSELKZ XX-123AB,inkl. VersSt. 12,34") + extra)
+        load(cars())
+        click("Importieren")
+        sheet.get_by_text("Versicherung → XX 123 AB (2)").wait_for()
+        sheet.get_by_text("Tankung → Wagen (2)").wait_for()
+        assert "4 von 4" in sheet.inner_text()
+        check("15-haken-fuhrpark")
+        sheet.locator("label", has_text="OMV 1").locator("input").uncheck()
+        sheet.locator("label", has_text="51,00").locator("input").uncheck()
+        assert sheet.locator(".head input").first.evaluate("e => e.indeterminate")
+        click("2 verbinden")
+        sheet.wait_for(state="detached")
+        # Unticked entries do not come back after the next import, but on demand.
+        click("Alle Buchungen")
+        load(cars(detail("14.11.2026", "BAECKER", "-1,00", "")))
+        click("Importieren")
+        click("Weiter")
+        p.get_by_text("BAECKER").first.wait_for()
+        assert not sheet.count()
+        click("Abgleich")
+        assert p.get_by_role("button", name="· Lösen").count() == 2
+        click("1 eindeutige Treffer verbinden")
+        sheet.get_by_text("0 von 1").wait_for()
+        click("Abbrechen")
+        click("Versicherungen nach Kennzeichen verknüpfen")
+        sheet.get_by_text("0 von 1").wait_for()
+        click("Alle")
+        click("1 verbinden")
+        sheet.wait_for(state="detached")
+        expect(p.get_by_role("button", name="· Lösen")).to_have_count(3)
+        check("16-abgleich")
+        p.get_by_role("button", name="· Lösen").first.click()
+        expect(p.get_by_role("button", name="· Lösen")).to_have_count(2)
+        click("Finanzen sperren")
 
         # The server session follows typing. Fake the clock instead of waiting.
         pings = []

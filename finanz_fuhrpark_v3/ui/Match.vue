@@ -8,7 +8,6 @@ import {
   remove,
   load,
   busy,
-  paired,
   name,
   date,
   cost,
@@ -16,6 +15,7 @@ import {
   message,
   type Row,
 } from './model';
+import { findMatches, offerLinks } from './matching';
 const days = ref(7),
   q = ref(''),
   manual = ref(''),
@@ -40,31 +40,8 @@ const targets = computed(() =>
   ),
 );
 const byId = computed(() => new Map(targets.value.map((t) => [t.id, t])));
-const result = computed(() => {
-  const linked = new Map(records.matches.map((m) => [m.tx, m]));
-  const used = new Set(records.matches.map((m) => m.target));
-  const byAmount = new Map<number, Row[]>();
-  for (const t of targets.value)
-    if (!used.has(t.id) && t.kind !== 'plates') {
-      if (!byAmount.has(t.value)) byAmount.set(t.value, []);
-      byAmount.get(t.value)!.push(t);
-    }
-  const counts = new Map<string, number>();
-  const all = records.tx
-    .filter((t) => t.amount < 0 && !paired(t))
-    .map((t) => {
-      const m = linked.get(t.id);
-      const matches = m
-        ? []
-        : (byAmount.get(-t.amount) || []).filter(
-            (y) =>
-              Math.abs(Date.parse(y.date) - Date.parse(t.date)) <=
-              days.value * 86400000,
-          );
-      for (const x of matches) counts.set(x.id, (counts.get(x.id) || 0) + 1);
-      return { t, m, matches };
-    });
-  return all
+const result = computed(() =>
+  findMatches(days.value)
     .filter(({ t }) =>
       [t.name, t.note, name('categories', t.category)]
         .join(' ')
@@ -73,17 +50,33 @@ const result = computed(() => {
     )
     .map((x) => ({
       ...x,
-      candidate:
-        x.matches.length === 1 && counts.get(x.matches[0].id) === 1
-          ? x.matches[0]
-          : null,
+      label: x.candidate && byId.value.get(x.candidate.id)?.label,
     }))
     .sort(
       (a, b) =>
         Number(!!b.candidate) - Number(!!a.candidate) ||
         b.t.date.localeCompare(a.t.date),
-    );
-});
+    ),
+);
+function insurances() {
+  run(async () => {
+    const p = await call('insurance', { preview: true });
+    if (!p.rows.length) {
+      message.value = p.plates
+        ? 'Keine offene Versicherungszahlung mit einem Kennzeichen aus dem Fuhrpark gefunden.'
+        : 'Im Fuhrpark ist noch kein Kennzeichen angelegt.';
+      return;
+    }
+    const n = await offerLinks([], p.rows);
+    if (n !== null) message.value = n + ' Versicherungszahlung(en) verknüpft';
+  });
+}
+function release(m: Row) {
+  run(async () => {
+    await remove('matches', m);
+    await load(['tx']);
+  });
+}
 function connect(tx: string, target: string) {
   run(async () => {
     await save('matches', { tx, target });
@@ -92,26 +85,21 @@ function connect(tx: string, target: string) {
 }
 function batch() {
   run(async () => {
-    const pairs = result.value
-      .filter((x) => x.candidate)
-      .map((x) => ({ tx: x.t.id, target: x.candidate!.id }));
-    if (
-      !pairs.length ||
-      !confirm(pairs.length + ' eindeutige Treffer verbinden?')
-    )
-      return;
-    await call('match', { pairs });
-    await load(['matches']);
-    message.value = 'Verknüpfungen gespeichert';
+    // The search only narrows the list, so it narrows the offer as well.
+    const n = await offerLinks(
+      result.value.filter((x) => x.candidate),
+      [],
+    );
+    if (n !== null) message.value = n + ' Verknüpfungen gespeichert';
   });
 }
 </script>
 <template>
   <h1>Buchungsabgleich</h1>
   <p>
-    Vorschläge verwenden den exakten Betrag und den Abstand in Tagen.
-    Mehrdeutige Treffer bleiben offen. Versicherungen kannst du einem
-    Kennzeichen zuordnen.
+    Vorschläge verwenden den Betrag und den Abstand in Tagen, bei Tankungen mit
+    einem Cent Spielraum. Mehrdeutige Treffer bleiben offen. Versicherungen
+    werden über das Kennzeichen im Verwendungszweck erkannt.
   </p>
   <div class="grid">
     <label>Freitext<input v-model="q" /></label
@@ -123,26 +111,32 @@ function batch() {
         v-model.number="days"
     /></label>
   </div>
-  <button class="primary" :disabled="busy" @click="batch">
+  <button
+    class="primary"
+    :disabled="busy || !result.some((r) => r.candidate)"
+    @click="batch"
+  >
     {{ result.filter((r) => r.candidate).length }} eindeutige Treffer verbinden
+  </button>
+  <button :disabled="busy" @click="insurances">
+    Versicherungen nach Kennzeichen verknüpfen
   </button>
   <div class="list">
     <section
-      v-for="{ t, m, candidate } in result.slice(0, limit)"
+      v-for="{ t, m, candidate, label } in result.slice(0, limit)"
       :key="t.id"
       class="stack"
     >
       <div class="line">
-        <strong>{{ t.name }}</strong
-        ><b>{{ euro(t.amount) }}</b>
+        <strong>{{ t.name }}</strong><b>{{ euro(t.amount) }}</b>
       </div>
       <small>{{ date(t.date) }} · {{ name('categories', t.category) }}</small>
-      <button v-if="m" @click="run(() => remove('matches', m))">
+      <button v-if="m" @click="release(m)">
         {{ byId.get(m.target)?.label || 'Zuordnung' }} · Lösen
       </button>
       <template v-else
         ><button v-if="candidate" @click="connect(t.id, candidate.id)">
-          {{ candidate.label }} · Verbinden
+          {{ label }} · Verbinden
         </button>
         <button
           v-if="manual !== t.id"

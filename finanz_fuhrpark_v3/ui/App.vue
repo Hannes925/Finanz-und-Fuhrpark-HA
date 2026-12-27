@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { localBack } from './back';
+import { answerPick, question } from './pick';
+import PickList from './PickList.vue';
 import { ref, onMounted, watch } from 'vue';
 import {
   CarFront,
@@ -193,6 +195,8 @@ watch(
   { flush: 'sync' },
 );
 function back() {
+  // An open list waits for the user while the action behind it is busy.
+  if (question.value) return answerPick(null);
   if (!logged.value || busy.value) return;
   if (exitPrompt.value) {
     exitPrompt.value = false;
@@ -267,7 +271,7 @@ function go(k: string) {
   <div class="entry" v-if="!logged">
     <form class="sheet" @submit.prevent="login">
       <div class="brand">
-        <CarFront /> Finanz &amp; Fuhrpark <small>3.3.1</small>
+        <CarFront /> Finanz &amp; Fuhrpark <small>3.4.0</small>
       </div>
       <h1>{{ initial ? 'Neu einrichten' : 'Anmelden' }}</h1>
       <template v-if="initial">
@@ -350,7 +354,7 @@ function go(k: string) {
   <div v-else class="shell">
     <aside>
       <div class="brand">
-        <CarFront /> Finanz &amp; Fuhrpark <small>3.3.1</small>
+        <CarFront /> Finanz &amp; Fuhrpark <small>3.4.0</small>
       </div>
       <div class="switch">
         <button :class="{ active: !unlocked }" @click="garage">
@@ -383,7 +387,7 @@ function go(k: string) {
           <ArrowLeft />
         </button>
         <small
-          ><Database /> {{ unlocked ? 'FINANZEN' : 'WERKSTATT' }} · 3.3.1</small
+          ><Database /> {{ unlocked ? 'FINANZEN' : 'WERKSTATT' }} · 3.4.0</small
         ><button v-if="unlocked" @click="garage">
           <ShieldCheck />Finanzen sperren
         </button>
@@ -414,6 +418,7 @@ function go(k: string) {
       />
     </section>
   </div>
+  <PickList v-if="question" />
   <div
     class="overlay"
     v-if="exitPrompt"

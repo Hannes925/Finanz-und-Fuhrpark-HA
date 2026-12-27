@@ -1,3 +1,10 @@
+# 3.4.0
+
+- Liste mit Haken statt einfacher Rückfrage: Beim automatischen Zuordnen, beim Import und beim Verbinden mit dem Fuhrpark lässt sich jede Buchung einzeln oder als Gruppe an- und abwählen. Abgewählte bleiben offen und sind beim nächsten Mal nicht vorausgewählt.
+- Versicherungszahlungen werden über das Kennzeichen im Verwendungszweck erkannt und nach dem Bankimport oder im Abgleich zum Verknüpfen angeboten, auch vorhandene.
+- Nach dem Bankimport bietet die App eindeutige Tankungen gleich zum Verbinden an. Ein Cent Unterschied durch gerundete Liter ist erlaubt.
+- Filial- und Terminalnummern bei Kartenzahlungen gelten nicht mehr als Vertragsnummer.
+
 # 3.3.1
 
 - Automatisches Zuordnen funktioniert auch mit Buchungen, die mit einer älteren Version gespeichert wurden. Bisher brach es mit „Daten konnten nicht verarbeitet werden“ ab, auch beim Import.

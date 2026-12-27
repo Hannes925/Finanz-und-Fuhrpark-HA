@@ -254,6 +254,47 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     print("PASS bookings of earlier versions, plates")
 
     head = "Datum;Buchungstext;Betrag;Hauptkategorie;Unterkategorie\n"
+    # Insurance payments find the plate in the fleet, whatever the spelling.
+    p1, p2 = save("plates", name="xx 123 ab"), save("plates", name="Wechselkennzeichen XX-987CD")
+    save("plates", name="Anhänger")
+    r = api("insurance", preview=True)
+    assert r["linked"] == 10 and r["plates"] == 2 and not get("matches"), r
+    skip = r["rows"][0]["id"]
+    api("insurance", only=[x["id"] for x in r["rows"][1:]])
+    by = {t["id"]: t for t in get("tx")}
+    assert all(("XX-123AB" in by[m["tx"]]["note"]) == (m["target"] == p1["id"]) for m in get("matches"))
+    # An unticked or released one is offered again, but not linked by itself.
+    r = api("insurance", preview=True)
+    assert r["linked"] == 0 and [(x["id"], x["off"]) for x in r["rows"]] == [(skip, True)]
+    m = get("matches")[0]
+    api("delete", kind="matches", value=m)
+    assert api("insurance")["linked"] == 0 and len(get("matches")) == 8
+    api("match", pairs=[dict(tx=m["tx"], target=m["target"])], release=[])
+    more = [("ASFINAG Maut", -9, "Kennzeichen XX-123AB"), ("UNIQA", -9, "KZ XX 123 AB und XX-987CD"),
+            ("UNIQA", -9, "KZ XX-123ABC"), ("UNIQA", 9, "KZ XX-123AB"), ("UNIQA", -9, "KZ XX123AB")]
+    bank(w, "Datum;Buchungstext;Betrag;Verwendungszweck\n" + "".join(
+        f"2{i}.06.2026;{n};{a},00;{note}\n" for i, (n, a, note) in enumerate(more)))
+    assert [x["plate"] for x in api("insurance", preview=True)["rows"] if not x["off"]] == ["xx 123 ab"]
+    assert api("insurance")["linked"] == 1 and len(get("matches")) == 10
+    print("PASS insurance payments by plate")
+
+    # Ticks: unticked bookings stay open. Terminal numbers do not separate branches.
+    g = account("Haken")
+    shop = "Datum;Buchungstext;Betrag;Hauptkategorie;Unterkategorie;Verwendungszweck\n"
+    pos = lambda d, terminal, sub="": f"{d}.03.2026;POS KRAEMER DANKT WIEN;-{d},00;{'Haushalt' if sub else ''};{sub};Terminal {terminal}\n"
+    bank(g, shop + "".join(pos(d, "0001111", "Lebensmittel") for d in range(10, 14)) + pos(14, "0002222") + pos(15, "0001111"))
+    r = api("learn", target=g["id"], preview=True)
+    assert [x["group"] for x in r["rows"]] == ["kraemer dankt wien → Haushalt / Lebensmittel"] * 2, r["rows"]
+    keep_, drop = [x["id"] for x in r["rows"]]
+    assert api("learn", target=g["id"], only=[keep_])["updated"] == 1
+    r = api("learn", target=g["id"], preview=True)
+    assert [(x["id"], x["off"]) for x in r["rows"]] == [(drop, True)]
+    new = shop + pos(16, "0003333") + pos(17, "0004444")
+    rows_ = bank(g, new, learn=True, preview=True)[1]["learnedRows"]
+    r = bank(g, new, learn=True, decline=[int(rows_[0]["id"])])[1]
+    assert r["added"] == 2 and r["unassigned"] == 1 and len(r["learnedRows"]) == 2
+    print("PASS ticked lists, terminal numbers")
+
     # Transfers by hand: two accounts with one savings account each.
     api("start-empty", password="demo-bank", confirmation="LEER", counts=api("reset-info")["counts"])
     c.headers["authorization"] = "Bearer " + api("login", password="demo-bank")["token"]

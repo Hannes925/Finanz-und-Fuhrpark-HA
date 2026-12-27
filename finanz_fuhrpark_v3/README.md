@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.3.1
+# Finanz und Fuhrpark 3.4.0
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.3.1. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.4.0. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -93,7 +93,7 @@ Mit **Künftig automatisch zuordnen** entsteht eine Regel, zum Beispiel „HOFER
 
 Wurden mindestens drei Buchungen mit ähnlichem Text zugeordnet und haben alle dieselbe Kategorie, ordnet die App weitere davon selbst zu. Sie lernt aus allen bereits zugeordneten Buchungen aller Konten, auch aus dem ersten Import. Einnahmen und Ausgaben zählen getrennt. Steht im Buchungstext nur „Lastschrift“ oder Ähnliches, nutzt sie die ersten Wörter des Verwendungszwecks. Kommt derselbe Text in verschiedenen Kategorien vor, bleibt die Buchung offen.
 
-**Nummern im Verwendungszweck** unterscheiden Verträge beim selben Empfänger, etwa die Polizzennummern für Auto und Haushalt bei UNIQA. Sobald eine Nummer mehrmals vorkommt, lernt die App die Kategorie je Nummer. Kennzeichen wie „W-12345A“ zählen genauso. Eine neue Polizze oder ein neues Kennzeichen bleibt daher zunächst offen. Einmalige Nummern wie Rechnungs- oder Belegnummern, Datumsangaben und Beträge werden ignoriert.
+**Nummern im Verwendungszweck** unterscheiden Verträge beim selben Empfänger, etwa die Polizzennummern für Auto und Haushalt bei UNIQA. Sobald eine Nummer mehrmals vorkommt, lernt die App die Kategorie je Nummer. Kennzeichen wie „W-12345A“ zählen genauso. Eine neue Polizze oder ein neues Kennzeichen bleibt daher zunächst offen. Einmalige Nummern wie Rechnungs- oder Belegnummern, Datumsangaben und Beträge werden ignoriert. Bei Kartenzahlungen gilt das auch für Filial- und Terminalnummern.
 
 Beim Import steuert das die Option **Bekannte Buchungen automatisch zuordnen**. Für bereits vorhandene offene Buchungen gibt es unter **Nicht zugeordnet** die gleichnamige Schaltfläche. Beide zeigen vor dem Speichern, was wohin zugeordnet wird. Kategorien aus der Datei und eigene Regeln haben Vorrang.
 
@@ -136,7 +136,10 @@ Unter Fuhrpark → Bestellungen → Import und Vorlagen gibt es CSV und Excel. P
 - Unter **Finanzen → Konten** ein Konto öffnen. **Neue Buchungen importieren** öffnet die Vorlagen und den Import für dieses Konto. **Alle Buchungen** in der Kontenliste ermöglicht die kontoübergreifende Suche.
 - In den **Kontoeinstellungen** das Startdatum und den Anfangssaldo festlegen oder mit einem bekannten Tagesendsaldo berechnen. Alle Buchungen ab Startdatum bis einschließlich Stichtag müssen vollständig sein. Der Import verändert diese Felder nicht. Neues leeres Girokonto ab 01.01.2017 mit 0 Euro.
 - CSV- und Excel-Vorlagen gibt es in Buchungen, Tanken und Ersatzteile. Negative Beträge sind Ausgaben. Wiederholungen werden anhand der Bank-ID oder von Datum, Betrag und Text erkannt. Mehrfachzuordnung gilt für alle gefilterten Treffer außer Umbuchungen.
-- Im Abgleich werden Zahlungen mit passendem Betrag und Datum vorgeschlagen. Automatische Sammelzuordnung erst nach Bestätigung. Versicherungen manuell dem Kennzeichen zuordnen. Beiträge werden unter Finanzen gleichmäßig zwischen den aktuell aktivierten Fahrzeugen geteilt. Die Werkstattstatistik enthält keine Versicherungen.
+- Im Abgleich werden Zahlungen mit passendem Betrag und Datum vorgeschlagen, bei Tankungen mit einem Cent Spielraum für gerundete Liter. Sammelzuordnung erst nach Bestätigung. Nach jedem Bankimport bietet die App eindeutige Tankungen, auch ältere, gleich zum Verbinden an.
+- **Versicherungen** erkennt die App am Kennzeichen und bietet sie nach jedem Bankimport zum Verknüpfen an, auch bereits vorhandene Zahlungen. Dafür muss das Kennzeichen im Fuhrpark angelegt sein und im Buchungstext oder Verwendungszweck stehen, die Schreibweise ist egal (W-12345A, W 12345 A). Außerdem muss Text oder Kategorie auf eine Versicherung hinweisen, damit Maut oder Strafen nicht mitzählen. Mehrere Kennzeichen in einer Buchung bleiben offen. Ohne Import geht es über **Abgleich → Versicherungen nach Kennzeichen verknüpfen**.
+- **Listen mit Haken:** Alles ist vorausgewählt. Ohne Haken bleibt eine Buchung offen. Sie steht beim nächsten Mal wieder in der Liste, aber ohne Haken. Nach dem Import werden abgewählte oder gelöste Verknüpfungen nicht mehr angeboten, im Abgleich schon.
+- Versicherungsbeiträge werden unter Finanzen gleichmäßig zwischen den aktuell aktivierten Fahrzeugen geteilt. Die Werkstattstatistik enthält keine Versicherungen.
 - Bestellungen buchen Katalogteile direkt ins Lager. Freie Positionen für andere Personen bleiben in der Bestellung. Eine Wartung verbraucht Teile und ergänzt die Fahrzeugzuordnung. Unter Mindestbestand erscheint ein Einkaufsbedarf mit dem günstigsten erfassten Stückpreis.
 - OEM-Alternativen und importierte Stücklisten werden als Text verwaltet. Schraubensätze können mit Einzelschrauben verknüpft werden. Es gibt keine automatische Auflösung von Satzmengen. Für jede Bestellung ist eine zugehörige Zahlung vorgesehen. Teilzahlungen und Retouren werden nicht gesondert geführt. Umbuchungen können als Paar gelöscht und neu erfasst werden.
 
