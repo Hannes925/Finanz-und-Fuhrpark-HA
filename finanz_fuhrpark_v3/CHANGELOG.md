@@ -1,3 +1,10 @@
+# 3.3.1
+
+- Automatisches Zuordnen funktioniert auch mit Buchungen, die mit einer älteren Version gespeichert wurden. Bisher brach es mit „Daten konnten nicht verarbeitet werden“ ab, auch beim Import.
+- Kennzeichen im Verwendungszweck unterscheiden Verträge wie Polizzennummern.
+- Bleiben alle Buchungen offen, nennt die App den Grund.
+- Unerwartete Fehler stehen mit ihrer Stelle im Protokoll der App, ohne persönliche Daten.
+
 # 3.3.0
 
 - Selbstlernende Zuordnung: Ab drei gleich zugeordneten Buchungen mit ähnlichem Text ordnet die App weitere selbst zu, beim Import und auf Knopfdruck für offene Buchungen. Amazon und PayPal sind ausgenommen.

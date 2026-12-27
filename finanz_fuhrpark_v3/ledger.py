@@ -59,9 +59,16 @@ def key(s, kind):
     return s[scope]
 
 
+def empty(t):
+    if t in ("choices", "lines") or t.startswith("*"):
+        return []
+    return {"b": False, "c": 0, "n": 0}.get(t, "")
+
+
 def decode(s, r):
     v = unpack(key(s, r["kind"]), r["payload"], f"{r['kind']}/{r['id']}/{r['rev']}")
-    return dict(v, id=r["id"], rev=r["rev"])
+    # Records written by an earlier version lack the fields added since.
+    return {**{n: empty(t) for n, t in FIELDS[r["kind"]].items()}, **v, "id": r["id"], "rev": r["rev"]}
 
 
 def rows(db, s, k):

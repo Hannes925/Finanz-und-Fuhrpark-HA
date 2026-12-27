@@ -382,6 +382,20 @@ export const learnedText = (items: Row[]) =>
     .slice(0, 8)
     .map((x) => '• ' + x.name + ' → ' + x.category + ' (' + fmt(x.count) + ')')
     .join('\n') + (items.length > 8 ? '\n… weitere ' + (items.length - 8) : '');
+/** Why bookings stay open, as counted by assign_open() on the server. */
+export const openReasons = (open: Record<string, number>) =>
+  (
+    [
+      ['few', 'weniger als drei gleiche Zuordnungen'],
+      ['mixed', 'bisher unterschiedlich zugeordnet'],
+      ['excluded', 'Amazon, PayPal oder zu allgemeiner Text'],
+      ['category', 'Kategorie gesperrt oder Sparen'],
+      ['file', 'Kategorie aus der Datei ist unbekannt'],
+    ] as const
+  )
+    .filter(([k]) => open[k])
+    .map(([k, text]) => ' ' + open[k] + '× ' + text + '.')
+    .join('');
 /** Same rule as check_transfer() on the server. */
 export function transferPartners(id: string) {
   const list = records.accounts;

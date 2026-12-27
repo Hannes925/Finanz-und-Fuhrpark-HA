@@ -1,7 +1,7 @@
 """Recognise bookings that belong together and assign them like earlier ones.
 
 Two things identify a booking: the merchant (text without dates and branch
-numbers) and numbers that keep coming back, such as an insurance policy.
+numbers) and numbers that keep coming back, such as an insurance policy or a licence plate.
 A number that occurs once, such as an invoice, says nothing and is ignored.
 """
 
@@ -33,12 +33,20 @@ MONEY = re.compile(r"\b\d{1,3}(?:\.\d{3})*,\d{2}\b|\b\d+,\d{2}\b")
 LABELLED = re.compile(
     r"(?:poli(?:zz|c)en?|vertrags?|kunden|mitglieds?|versicherungs)[\s-]*(?:nummer|nr|no)?[\s.:#-]*"
     r"((?:[a-z]{0,4}[\s/-]?)?\d[\d/.-]*(?: \d[\d/.-]*)*)", re.I)
+# Austrian plates: W-12345A, LL-123AB. With a label also spelled with blanks.
+PLATE = re.compile(
+    r"(?i:\b(?:wechsel|w)?[\s-]?(?:kz|kfz-kz|kennz(?:eichen)?)\b)[\s.:#-]*"
+    r"([A-ZÄÖÜ]{1,3}[ -]?(?:[A-Z]{1,2} ?)?\d{1,6}(?: ?[A-Z]{1,3})?)\b"
+    r"|(?<![\w/.-])([A-ZÄÖÜ]{1,2}-\d{1,5} ?[A-Z]{1,3})(?![\w-])")
 PLAIN = re.compile(r"(?<![\w/.-])[A-Za-z]{0,4}\d[\d/.-]*\d(?![\w])")
 
 
 def numbers(t):
     text = MONEY.sub(" | ", DATES.sub(" | ", t["name"] + " \n " + t["note"]))
     found = set()
+    for m in PLATE.finditer(text):
+        found.add(re.sub(r"[\s-]", "", m[1] or m[2]))
+    text = PLATE.sub(" | ", text)
     for m in LABELLED.finditer(text):
         n = re.sub(r"\D", "", m[1])
         if len(n) >= 4:
@@ -111,22 +119,30 @@ class Learned:
 
     def category(self, t):
         """The category, if all earlier bookings agree and there are enough of them."""
+        return self.decide(t)[0]
+
+    def decide(self, t):
+        """Category, or an empty one and the reason."""
         key, safe = merchant(t)
         if not safe:
-            return ""
+            return "", "excluded"
         group = self.group(key, numbers(t))
         found = self.groups.get(group, {})
-        if len(found) != 1:
-            return ""
+        if len(found) > 1:
+            return "", "mixed"
+        if not found:
+            return "", "few"
         id, count = next(iter(found.items()))
         c = self.active(id)
         # Savings would create a counter entry. That needs a decision.
-        if count < NEEDED or not c or is_saving(c):
-            return ""
-        label = " · ".join([key[1:], *(f"Nr. {n}" for n in sorted(group[1]))])
+        if not c or is_saving(c):
+            return "", "category"
+        if count < NEEDED:
+            return "", "few"
+        label = " · ".join([key[1:], *(n if n[0].isalpha() else f"Nr. {n}" for n in sorted(group[1]))])
         item = self.used.setdefault(group, dict(name=label, category=c["parent"] + " / " + c["name"], count=0))
         item["count"] += 1
-        return id
+        return id, ""
 
     def suggest(self, t):
         """Group for similar entries, and the usual category if one prevails."""
@@ -159,14 +175,18 @@ def assign_open(db, s, body):
     transactions = rows(db, s, "tx")
     learned = Learned(db, s, transactions)
     updated = 0
+    open_ = Counter()
     for t in transactions:
         # A category named by the file but unknown here is left to the user.
         if t["account"] != account["id"] or t["category"] or t["bankId"].startswith("pair:"):
             continue
         if t["importMain"] and t["importSub"]:
+            open_["file"] += 1
             continue
-        category = learned.category(t)
+        category, reason = learned.decide(t)
         if category:
             put(db, s, "tx", dict(t, category=category, learned=True))
             updated += 1
-    return dict(updated=updated, items=learned.report())
+        else:
+            open_[reason] += 1
+    return dict(updated=updated, items=learned.report(), open=open_)

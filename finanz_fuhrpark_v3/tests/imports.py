@@ -228,6 +228,31 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     assert of(v)[-1]["category"] == home["id"] and of(v)[-1]["learned"]
     print("PASS learning, policies, invoices, Amazon and PayPal excluded")
 
+    # Bookings stored by an earlier version lack the newer fields. Plates tell contracts apart.
+    w = account("Altbestand")
+    kfz = "{};SEPA Lastschrift a/VERSICHERER AG;-{},00;{};{};WECHSELKZ {},inkl.mot.bez.VersSt. 12,34\n"
+    plated = "Datum;Buchungstext;Betrag;Hauptkategorie;Unterkategorie;Verwendungszweck\n"
+    plated += "".join(
+        kfz.format(f"0{m}.0{m}.2026", 40 + m, *(("Haushalt", "Lebensmittel") if m < 4 else ("", "")), "XX-123AB")
+        + kfz.format(f"1{m}.0{m}.2026", 60 + m, *(("Haushalt", "Café") if m < 4 else ("", "")), "XX-987CD")
+        for m in range(1, 6))
+    bank(w, plated)
+    with main.v.database(True) as db:
+        s = next(iter(main.v.sessions.values()))
+        for r in db.execute("SELECT * FROM records WHERE kind='tx'").fetchall():
+            label = f"tx/{r['id']}/{r['rev']}"
+            old = main.v.unpack(s["finance"], r["payload"], label)
+            for name in ("learned", "importMain", "importSub", "importKey", "sourceRef"):
+                old.pop(name, None)
+            db.execute("UPDATE records SET payload=? WHERE id=?", (main.v.seal(s["finance"], old, label), r["id"]))
+    r = api("learn", target=w["id"])
+    assert r["updated"] == 4 and not r["open"], r
+    names = {c["id"]: c["name"] for c in get("categories")}
+    assert all(names[t["category"]] == ("Lebensmittel" if "XX-123AB" in t["note"] else "Café") for t in of(w))
+    r = bank(w, plated.splitlines()[0] + "\n" + kfz.format("20.06.2026", 1, "", "", "XX-555EF"), learn=True)[1]
+    assert r["unassigned"] == 1 and api("learn", target=w["id"])["open"] == {"few": 1}
+    print("PASS bookings of earlier versions, plates")
+
     head = "Datum;Buchungstext;Betrag;Hauptkategorie;Unterkategorie\n"
     # Transfers by hand: two accounts with one savings account each.
     api("start-empty", password="demo-bank", confirmation="LEER", counts=api("reset-info")["counts"])

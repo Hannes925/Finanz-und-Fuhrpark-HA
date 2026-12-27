@@ -37,6 +37,7 @@ import {
   find,
   type Row,
   learnedText,
+  openReasons,
   call,
   load,
   run,
@@ -99,7 +100,9 @@ function learn() {
     const input = { target: props.accountId };
     const p = await call('learn', { ...input, preview: true });
     if (!p.updated) {
-      message.value = 'Noch keine offenen Buchungen, die sicher bekannt sind.';
+      message.value =
+        'Noch keine offenen Buchungen, die sicher bekannt sind.' +
+        openReasons(p.open);
       return;
     }
     if (

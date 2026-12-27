@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.3.0
+# Finanz und Fuhrpark 3.3.1
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.3.0. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.3.1. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -93,7 +93,7 @@ Mit **Künftig automatisch zuordnen** entsteht eine Regel, zum Beispiel „HOFER
 
 Wurden mindestens drei Buchungen mit ähnlichem Text zugeordnet und haben alle dieselbe Kategorie, ordnet die App weitere davon selbst zu. Sie lernt aus allen bereits zugeordneten Buchungen aller Konten, auch aus dem ersten Import. Einnahmen und Ausgaben zählen getrennt. Steht im Buchungstext nur „Lastschrift“ oder Ähnliches, nutzt sie die ersten Wörter des Verwendungszwecks. Kommt derselbe Text in verschiedenen Kategorien vor, bleibt die Buchung offen.
 
-**Nummern im Verwendungszweck** unterscheiden Verträge beim selben Empfänger, etwa die Polizzennummern für Auto und Haushalt bei UNIQA. Sobald eine Nummer mehrmals vorkommt, lernt die App die Kategorie je Nummer. Eine neue Polizze bleibt daher zunächst offen. Einmalige Nummern wie Rechnungs- oder Belegnummern, Datumsangaben und Beträge werden ignoriert.
+**Nummern im Verwendungszweck** unterscheiden Verträge beim selben Empfänger, etwa die Polizzennummern für Auto und Haushalt bei UNIQA. Sobald eine Nummer mehrmals vorkommt, lernt die App die Kategorie je Nummer. Kennzeichen wie „W-12345A“ zählen genauso. Eine neue Polizze oder ein neues Kennzeichen bleibt daher zunächst offen. Einmalige Nummern wie Rechnungs- oder Belegnummern, Datumsangaben und Beträge werden ignoriert.
 
 Beim Import steuert das die Option **Bekannte Buchungen automatisch zuordnen**. Für bereits vorhandene offene Buchungen gibt es unter **Nicht zugeordnet** die gleichnamige Schaltfläche. Beide zeigen vor dem Speichern, was wohin zugeordnet wird. Kategorien aus der Datei und eigene Regeln haben Vorrang.
 

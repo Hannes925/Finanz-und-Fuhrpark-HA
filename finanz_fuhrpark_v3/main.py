@@ -1,4 +1,4 @@
-import html, os, re, sqlite3, time, asyncio
+import html, os, re, sqlite3, time, asyncio, traceback
 from pathlib import Path
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request, Header
@@ -26,7 +26,7 @@ async def lifespan(app):
                     v.lock.release()
 
     task = asyncio.create_task(cleanup())
-    print("Finanz und Fuhrpark V3.3.0 bereit", flush=True)
+    print("Finanz und Fuhrpark V3.3.1 bereit", flush=True)
     try:
         yield
     finally:
@@ -290,7 +290,11 @@ def api(action: str, body: dict, authorization: str = Header(default="")):
             )
         except HTTPException:
             raise
-        except Exception:
+        except Exception as error:
+            # Place and type only: the message could contain private values.
+            place = traceback.extract_tb(error.__traceback__)[-1]
+            print(f"Fehler bei {action}: {type(error).__name__} in "
+                  f"{os.path.basename(place.filename)}:{place.lineno}", flush=True)
             raise HTTPException(
                 400,
                 "Daten konnten nicht verarbeitet werden. Keine Änderung gespeichert.",
