@@ -214,8 +214,14 @@ function finish() {
           {{ current.importSub || '–' }}</small
         >
         <small v-if="hint"
-          >Vorschlag aus {{ hint.count }}
-          {{ hint.count === 1 ? 'früheren Buchung' : 'früheren Buchungen' }} ·
+          >Vorschlag aus
+          {{
+            hint.count
+              ? hint.count +
+                (hint.count === 1 ? ' früheren Buchung' : ' früheren Buchungen')
+              : 'der Datei'
+          }}
+          ·
           {{ name('categories', hint.category) }}</small
         >
         <CategoryFields
@@ -236,6 +242,7 @@ function finish() {
         <NewCategory
           v-else
           :parent="main"
+          :proposal="current"
           @close="creating = false"
           @created="
             category = $event;

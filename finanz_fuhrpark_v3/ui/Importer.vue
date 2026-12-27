@@ -43,6 +43,8 @@ const pending = ref<Row[]>([]),
   index = ref(0),
   choices = ref<Record<string, string>>({});
 const current = computed(() => pending.value[index.value]);
+// Later imports use the existing categories only.
+const first = computed(() => !records.tx.length);
 const proposing = ref(false),
   reviewed = ref(false),
   suggestions = ref<Row[]>([]),
@@ -230,6 +232,15 @@ function apply() {
         return;
       }
       if (
+        !preview.first &&
+        preview.issues.length &&
+        !activeCategories.value.length
+      )
+        throw Error(
+          'Bitte zuerst unter Einstellungen → Kategorien eine Kategorie anlegen.',
+        );
+      if (
+        preview.first &&
         !reviewed.value &&
         preview.issues.length &&
         (preview.suggestions.length || !activeCategories.value.length)
@@ -303,6 +314,15 @@ function apply() {
           : '',
         preview.automatic
           ? preview.automatic + ' durch Regeln zugeordnet'
+          : '',
+        preview.unknown.length
+          ? preview.unknown.length +
+            ' unbekannte oder gesperrte Kategorien werden nicht angelegt, die Buchungen bleiben offen: ' +
+            preview.unknown
+              .slice(0, 5)
+              .map((c: Row) => c.parent + ' / ' + c.name)
+              .join(', ') +
+            (preview.unknown.length > 5 ? ' …' : '')
           : '',
         preview.savingsOpen
           ? preview.savingsOpen +
@@ -409,9 +429,19 @@ function apply() {
           </select></label
         >
         <p v-if="(!repair && defer) || fill">
-          Vollständige Haupt- und Unterkategorien werden übernommen. Neue werden
-          angelegt, gesperrte wieder freigegeben. Bei fehlenden oder
-          mehrdeutigen Angaben bleibt die Buchung offen.
+          <template v-if="first"
+            >Beim ersten Import werden Haupt- und Unterkategorien aus der Datei
+            angelegt. Spätere Importe verwenden nur diese.</template
+          >
+          <template v-else
+            >Vorhandene Kategorien werden übernommen. Neue legt der Import nicht
+            an. Buchungen mit unbekannter, gesperrter oder fehlender Kategorie
+            bleiben offen und stehen unter „Nicht zugeordnet“.</template
+          >
+        </p>
+        <p v-else-if="!first">
+          Buchungen mit unbekannter oder fehlender Kategorie ordnest du einzeln
+          einer vorhandenen Kategorie zu.
         </p>
         <p v-else>
           Neue Unterkategorien kannst du gesammelt freigeben. Offene Buchungen
@@ -599,7 +629,7 @@ function apply() {
         {{ current.sub || '(leer)' }}</small
       >
       <CategoryFields :extra="extra" v-model="choices[current.row]" required />
-      <button type="button" :disabled="busy" @click="revise">
+      <button v-if="first" type="button" :disabled="busy" @click="revise">
         Kategorien ändern
       </button>
       <small v-if="error">{{ error }}</small>

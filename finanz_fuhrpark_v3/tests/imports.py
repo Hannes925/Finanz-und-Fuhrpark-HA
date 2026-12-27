@@ -136,6 +136,8 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
 
     # The headings of the existing spreadsheet. "Lastschrift" holds signed amounts.
     h = account("Tabelle")
+    for name in ("Eins", "Zwei"):
+        save("categories", parent="Test", name=name)
     look, r = bank(h, [["ID", "Datum", "Buchungstext", "Lastschrift", "Kategorie", "Unterkategorie", "Verwendungszweck", 100],
                        [1, date(2020, 1, 2), "A", -12.34, "Test", "Eins", "x", 87.66],
                        [2, date(2020, 1, 3), "B", 1200, "Test", "Zwei", None, 1287.66]])

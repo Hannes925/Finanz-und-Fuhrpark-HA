@@ -1,3 +1,9 @@
+# 3.2.1
+
+- Nur der erste Import legt Kategorien an. Folgeimporte verwenden ausschließlich vorhandene, freigegebene Kategorien. Buchungen mit unbekannter Kategorie werden importiert und stehen unter „Nicht zugeordnet“.
+- „Gespeicherte Kategorien übernehmen“ und „Nur fehlende Kategorien ergänzen“ legen ebenfalls keine Kategorien mehr an.
+- Beim Zuordnen ist die Kategorie aus der Datei vorausgefüllt und lässt sich dort bewusst anlegen.
+
 # 3.2.0
 
 **Import**

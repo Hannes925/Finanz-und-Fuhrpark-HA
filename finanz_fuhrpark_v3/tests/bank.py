@@ -208,12 +208,27 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
         items=[c for c in group if c["name"]!="Neu"],deleted=[c["id"] for c in group if c["name"]=="Neu"])
     assert get("tx")==old_tx and len(get("categories"))==len(cats)
     print("PASS grouped save, deletion protection, revisions and rollback")
-    original=get("tx"), get("categories")
+    def fresh(name):
+        """The first import needs an app without bookings."""
+        global giro
+        vault.DB = Path(tmp.name) / (name + ".sqlite")
+        vault.init()
+        auth(api("setup", password="demo-bank", pin="1234"))
+        api("unlock", pin="1234")
+        giro = get("accounts")[0]
     data=[header,[-8,note,"24.12.2026","Rom","new01","A","Urlaub"],
           [-5,note,"24.12.2026"," ROM ","new02","B","urlaub"],
           [-4,note,"24.12.2026","Wien","new03","C","Urlaub"],
           [-2,note,"24.12.2026","","new04","D",""]]
+    original=get("tx"), get("categories")
     report=bank(data,preview=True)
+    assert not report["first"] and not report["suggestions"] and len(report["issues"])==4
+    assert "Folgeimporte" in bank(data,400,approvals=[dict(parent="Urlaub",name="Rom")])["error"]
+    assert original==(get("tx"),get("categories"))
+    fresh("first")
+    original=get("tx"), get("categories")
+    report=bank(data,preview=True)
+    assert report["first"]
     proposals=report["suggestions"]
     assert [c["count"] for c in proposals]==[2,1]
     result=bank(data,preview=True,approvals=proposals)
@@ -229,7 +244,10 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     assert new[2]["category"]==new[3]["category"]!=new[0]["category"]==new[1]["category"]
     assert all(t["note"]==note for t in new)
     manual=[header,[-3,note,"24.12.2026","","new05","E",""]]
+    bank(manual,400,approvals=[dict(parent="Test",name="Frei")],assignments={"2":"draft:0"})
+    fresh("manual")
     bank(manual,approvals=[dict(parent="Test",name="Frei")],assignments={"2":"draft:0"})
+    fresh("large")
     print("PASS category proposals, exact notes, atomic import and manual category")
     large="ID;Datum;Buchungstext;Hauptkategorie;Unterkategorie;Betrag;Verwendungszweck\n"+"".join(
         f"cat{i};24.12.2026;Test;Gruppe {i%7};Art {i%11};-1;  Zweck {i}  \n" for i in range(5215))
@@ -248,6 +266,8 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     assert bank(plain,defer=True)["skipped"]==1
     t=get("tx")[-1]
     assert not t["category"] and t["note"]=="  Test  " and t["amount"]==-1200
+    save("categories",parent="Urlaub",name="Rom")
+    save("categories",parent="Offen",name="Anderes")
     more=[header,[-2,note,"24.12.2026","Rom","follow1","A","Urlaub"],
           [-5,note,"24.12.2026","Anderes","follow2","B","Offen"],
           [-4,note,"24.12.2026","","follow3","C","Urlaub"]]
@@ -260,6 +280,15 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     assert all(x["category"]==new[0]["category"] for x in get("tx")[-3:])
     assert get("tx")[-4]==t
     assert bank(more,defer=True)["skipped"]==3
+    # Unknown and locked categories are neither created nor released.
+    save("categories",parent="Offen",name="Zu",approved=False)
+    cats=get("categories")
+    r=bank([header,[-1,note,"24.12.2026","Tokio","late1","X","Urlaub"],[-1,note,"24.12.2026","Zu","late2","Y","Offen"]],defer=True)
+    assert r["added"]==r["unassigned"]==2 and get("categories")==cats
+    assert [u["name"] for u in r["unknown"]]==["Tokio","Zu"]
+    assert get("tx")[-2]["importSub"]=="Tokio"
+    api("delete",kind="tx",value=get("tx")[-1])
+    api("delete",kind="tx",value=get("tx")[-1])
     bank(more,400,repair=True,defer=True)
     assert all(x["category"]==new[0]["category"] for x in get("tx")[-3:])
     print("PASS deferred import, follow-up, category hints, bulk, duplicate and repair protection")

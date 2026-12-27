@@ -137,6 +137,23 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         click("Weiter")
         p.get_by_text("Keine neuen Buchungen in der Datei.").wait_for()
 
+        # Later imports do not create categories. The one from the file is prefilled.
+        p.get_by_text("Neue legt der Import nicht").wait_for()
+        p.set_input_files("input[type=file]", dict(name="x.csv", mimeType="text/csv", buffer=(
+            "Datum;Buchungstext;Betrag;Hauptkategorie;Unterkategorie\n08.12.2026;Tierarzt;-9,00;Haustier;Arzt\n").encode()))
+        p.get_by_text("Kategorien aus Hauptkategorie").wait_for()
+        click("Importieren")
+        p.get_by_role("button", name="Nicht zugeordnet (3)").wait_for()
+        assert "werden nicht angelegt" in dialogs[-1] and "Haustier / Arzt" in dialogs[-1]
+        click("Zuordnung starten (3)")
+        showing("Tierarzt")
+        click("Neue Kategorie anlegen")
+        assert p.get_by_label("Neue Unterkategorie").input_value() == "Arzt"
+        click("Anlegen und auswählen")
+        click("Speichern und weiter")
+        p.get_by_role("button", name="Nicht zugeordnet (2)").wait_for()
+        click("Schließen")
+
         # A locked category stays in the report and on its bookings.
         click("Einstellungen")
         click("Zuordnungsregeln")

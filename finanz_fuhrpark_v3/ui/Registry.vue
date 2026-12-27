@@ -77,15 +77,12 @@ function recover() {
     const input = { kind: 'tx', recover: true, target: props.accountId };
     const p = await call('import', { ...input, preview: true });
     if (!p.updated) {
-      message.value = 'Keine eindeutigen Angaben gefunden.';
+      message.value =
+        'Keine passenden Kategorien vorhanden. Bitte über „Zuordnung starten“ zuordnen.';
       return;
     }
     const summary = [
       p.updated + ' vorhandene Buchungen zuordnen · ' + p.remaining + ' offen',
-      p.changes.length +
-        ' Unterkategorien anlegen oder freigeben, davon ' +
-        p.changes.filter((c: Row) => c.reactivated).length +
-        ' bisher gesperrt.',
       p.transfers + ' Gegenbuchungen auf Sparkonten.',
       'Alle offenen Buchungen dieses Kontos anhand der gespeicherten Angaben prüfen?',
     ];

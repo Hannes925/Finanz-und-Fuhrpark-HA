@@ -11,13 +11,15 @@ import {
   busy,
   type Row,
 } from './model';
-const props = defineProps<{ parent?: string }>();
+const props = defineProps<{ parent?: string; proposal?: Row }>();
 const emit = defineEmits<{ created: [id: string]; close: [] }>();
 const parent = ref(
     activeCategories.value.find((c) => catKey(c.parent) === props.parent)
-      ?.parent || '',
+      ?.parent ||
+      props.proposal?.importMain ||
+      '',
   ),
-  name = ref('');
+  name = ref(props.parent ? '' : props.proposal?.importSub || '');
 const roots = computed(() => [
   ...new Set(activeCategories.value.map((c) => c.parent as string)),
 ]);

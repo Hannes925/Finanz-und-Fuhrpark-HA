@@ -175,7 +175,11 @@ def fold_lines(x):
 
 
 class ImportedCategories:
-    def __init__(self, db, s):
+    """Only the very first import may create or release categories."""
+
+    def __init__(self, db, s, create=False):
+        self.create = create
+        self.unknown = {}
         self.catalog = defaultdict(list)
         self.parents = {}
         self.changes = []
@@ -194,6 +198,9 @@ class ImportedCategories:
         if live:
             return live[0]["id"] if len(live) == 1 else ""
         if len(matches) > 1:
+            return ""
+        if not self.create:
+            self.unknown.setdefault(key, dict(parent=parent.strip(), name=name.strip()))
             return ""
         value = matches[0] if matches else dict(parent=self.parents.setdefault(key[0], parent.strip()), name=name.strip())
         saved = put(db, s, "categories", dict(value, approved=True), True)
@@ -316,7 +323,8 @@ def import_bank(db, s, header, table, body):
     keep = body.get("keep", [])
     check(isinstance(keep, list) and all(type(i) is int for i in keep), "Auswahl prüfen.")
     keep = set(keep)
-    auto = ImportedCategories(db, s)
+    first = not transactions
+    auto = ImportedCategories(db, s, first)
     categories = defaultdict(list)
     catalog, parents = auto.catalog, auto.parents
     active = {}
@@ -329,6 +337,7 @@ def import_bank(db, s, header, table, body):
     # Resolve temporary form references anew on preview and on commit.
     approvals = body.get("approvals", [])
     check(isinstance(approvals, list), "Freigaben prüfen.")
+    check(first or not approvals, "Folgeimporte legen keine Kategorien an. Bitte in den Einstellungen anlegen.")
     for j, item in enumerate(approvals):
         parent, name = item["parent"].strip(), item["name"].strip()
         check(parent and name, "Haupt- und Unterkategorie angeben.")
@@ -500,7 +509,7 @@ def import_bank(db, s, header, table, body):
                       "Kategorie fehlt oder ist nicht eindeutig. Bitte einzeln zuordnen.")
                 pair = norm(text("main")), norm(text("sub"))
                 matches = catalog.get(pair, [])
-                if (all(pair) and len(matches) <= 1 and not candidates
+                if (first and all(pair) and len(matches) <= 1 and not candidates
                         and all(isinstance(raw(k), str) and len(text(k)) <= 2000 for k in ("main","sub"))):
                     old = matches[0] if matches else {}
                     proposal = suggestions.setdefault(pair, dict(
@@ -538,7 +547,7 @@ def import_bank(db, s, header, table, body):
         updated=updated,
         skipped=skipped,
         created=[], issues=issues, suggestions=list(suggestions.values()),
-        mapping=mapping, changes=auto.changes,
+        mapping=mapping, changes=auto.changes, first=first, unknown=list(auto.unknown.values()),
         ambiguous=uncertain,
         duplicates=duplicates,
         ignored=ignored,

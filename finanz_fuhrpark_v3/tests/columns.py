@@ -84,6 +84,8 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     fixed=[["ID","Datum","Buchungstext","Betrag","Hauptkategorie","Unterkategorie"],
            ["z","25.12.2026","Karte",-9.17,"Reise","Flug"],
            ["x","25.12.2026","Karte",-9.17,"Reise","Flug"]]
+    assert bank(fixed,repair=True,fill=True)["updated"]==0 and not get("tx")[2]["category"]
+    save("categories",parent="Reise",name="Flug")
     assert bank(fixed,repair=True,fill=True)["updated"]==1
     after=get("tx")
     assert after[:2]==tx[:2] and after[2]["category"] and after[2]["note"]==tx[2]["note"]
@@ -96,6 +98,9 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
                        amount=-100,note="  vorher  ",importMain=maincat,importSub=sub),True)
     req=dict(kind="tx",target=giro["id"],recover=True)
     old=get("tx")
+    r=api("import",preview=True,**req)
+    assert r["updated"]==1 and r["remaining"]==2 and not r["changes"]
+    save("categories",parent="Auto",name="Werkstatt")
     r=api("import",preview=True,**req)
     assert r["updated"]==2 and r["remaining"]==1 and get("tx")==old
     assert api("import",**req)==r

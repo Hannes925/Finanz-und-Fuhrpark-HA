@@ -408,6 +408,16 @@ const learned = computed(() => {
 });
 /** Category used most often for the same merchant, if it is a clear majority. */
 export function suggestion(t: Row) {
+  // The file named a category that exists by now.
+  const named =
+    t.importMain &&
+    t.importSub &&
+    activeCategories.value.find(
+      (c) =>
+        catKey(c.parent) === catKey(t.importMain) &&
+        catKey(c.name) === catKey(t.importSub),
+    );
+  if (named) return { category: named.id as string, count: 0 };
   const counts = learned.value.get(Math.sign(t.amount) + merchant(t));
   if (!counts) return undefined;
   const [best] = [...counts].sort((a, b) => b[1] - a[1]);

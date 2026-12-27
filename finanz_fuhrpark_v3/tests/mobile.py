@@ -538,10 +538,10 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
             click("Importieren")
             p.locator("input[type=file]").wait_for(state="detached")
         deferred("ID;Datum;Buchungstext;Betrag\nd;23.12.2026;Shop A;-21\ne;23.12.2026;Shop B;-22")
-        deferred("ID;Datum;Buchungstext;Betrag;Hauptkategorie;Unterkategorie\nd;23.12.2026;Shop A;-21;;\nf;23.12.2026;Bar;-11;Sonstige;Divers\ng;23.12.2026;Bus;-1;Urlaub;Rom")
+        deferred("ID;Datum;Buchungstext;Betrag;Hauptkategorie;Unterkategorie\nd;23.12.2026;Shop A;-21;;\nf;23.12.2026;Bar;-11;Urlaub;Wien\ng;23.12.2026;Bus;-1;Urlaub;Rom")
         assert p.locator(".pickable").count()==2
         click("Alle Buchungen")
-        assert "Sonstige / Divers" in p.inner_text("body")
+        assert "Urlaub / Wien" in p.inner_text("body")
         click("Nicht zugeordnet (2)")
         check()
         click("Zuordnung starten (2)")
