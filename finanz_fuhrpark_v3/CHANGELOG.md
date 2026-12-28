@@ -1,3 +1,10 @@
+# 3.6.2
+
+- Bestellungen aus Excel: Vor dem Übernehmen erscheint jede Bestellung mit Datum, Betrag und Haken. Teile aus Bestellungen, die älter als drei Monate sind, gelten auf Wunsch als schon verbaut und erhöhen den Lagerbestand nicht.
+- Eine Bestellung ohne Datum hält die übrigen nicht mehr auf. Sie wird ausgelassen und mit ihrer Nummer genannt.
+- Eine Bestellung, die schon als PDF-Rechnung gespeichert ist, wird an ihrer Nummer erkannt, auch wenn der Lieferant in der Datei anders heißt. Teile aus der Rechnung werden wiederverwendet und um den Hersteller ergänzt.
+- „Stk“, „Stk.“ und „Stück“ gelten als dieselbe Einheit.
+
 # 3.6.1
 
 - Rechnung und Bestellbestätigung derselben Bestellung werden als gleich erkannt, auch wenn die Nummer anders geschrieben ist (ATD-123-… und MIDEATD123…).

@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.6.1
+# Finanz und Fuhrpark 3.6.2
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.6.1. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.6.2. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -145,7 +145,9 @@ Unter Fuhrpark → Bestellungen → Import und Vorlagen gibt es CSV und Excel. P
 
 - Für Lagerartikel die OEM-Nummer oder die Kombination aus Hersteller und Artikelnummer angeben. Die Prüfung berücksichtigt auch alternative OEM-Nummern. Fehlen die Angaben, nennt die Vorschau die betroffene Zeile. Der Lieferant dient nur zur Zuordnung der Bestellung. Für neue Artikel eine Bezeichnung eintragen. Der Mindestbestand beginnt bei 0.
 - Fahrzeugname genau wie im Fuhrpark eintragen oder für Lagerware leer lassen. Bisherige Fahrzeugzuordnungen bleiben bestehen. Für Mitbestellungen „Für wen“ ausfüllen und Fahrzeug leer lassen. Diese Positionen bleiben ausschließlich in der Bestellung.
-- Die Vorschau speichert noch nichts. Erst bestätigen, wenn die angezeigten Mengen plausibel sind. Lagerbestände erhöhen sich sofort um die importierten Mengen. Das gilt auch für historische Bestellungen. Vorhandene Bestellungen desselben Lieferanten mit gleicher Bestellnummer werden komplett übersprungen. Fehler führen zum Abbruch der gesamten Datei.
+- Die Vorschau speichert noch nichts. Sie listet alle neuen Bestellungen mit Haken auf, abgewählte werden nicht übernommen. Vorhandene Bestellungen desselben Lieferanten mit gleicher Bestellnummer werden komplett übersprungen. Ab sieben Zeichen genügt die gleiche Nummer bei höchstens 60 Tagen Abstand, auch wenn der Lieferant anders heißt. Fehler führen zum Abbruch der gesamten Datei.
+- Ist der Haken **schon verbaut** gesetzt, bleibt der Lagerbestand bei Bestellungen, die älter als drei Monate sind, gleich. Alle anderen erhöhen ihn sofort um die importierten Mengen. Das lässt sich später in jeder Bestellung ändern.
+- Bestellungen ohne Datum werden ausgelassen und genannt. Das Datum in der Datei ergänzen und sie noch einmal importieren, die übrigen werden dabei übersprungen.
 - Enthält die Datei zu einer vorhandenen Bestellung mehr Positionen als gespeichert, nennt die Vorschau die Bestellnummer. Die fehlenden Positionen dort selbst ergänzen.
 - Tank- und Teileimporte zeigen vor dem Speichern Anzahl, Zeitraum, Kilometerstände und Gesamtwert.
 - Beim Tanken erscheint ein Hinweis, wenn eine Wartung in weniger als 2.000 km oder innerhalb von 30 Tagen fällig ist. Grundlage sind die Felder „Nächste Wartung km“ und „Nächster Termin“ der jeweils letzten gleichnamigen Arbeit.

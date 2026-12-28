@@ -179,7 +179,8 @@ def load(db, s, k, b):
         from category_catalog import import_pairs
         return import_pairs(db, s, header, table, b)
     if k == "orders":
-        return previewed(db, b.get("preview"), lambda: import_orders(db, s, header, table))
+        return previewed(db, b.get("preview"), lambda: import_orders(
+            db, s, header, table, old_used=b.get("oldUsed") is True, only=b.get("only")))
     return previewed(db, b.get("preview"), lambda: import_simple(db, s, k, b, header, table))
 
 

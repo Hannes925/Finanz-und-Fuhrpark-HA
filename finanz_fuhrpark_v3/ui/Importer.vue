@@ -42,6 +42,7 @@ watch([file, target], () => (config.value = null));
 const mode = ref('new'),
   fill = computed(() => mode.value === 'fill'),
   repair = computed(() => mode.value !== 'new'),
+  oldUsed = ref(true),
   defer = ref(true),
   learn = ref(true);
 const pending = ref<Row[]>([]),
@@ -177,7 +178,11 @@ function apply() {
     )
       throw Error('Ziel und Datei auswählen.');
     if (props.kind === 'orders') {
-      const input = { kind: 'orders', file: await fileData(file.value) };
+      const input = {
+        kind: 'orders',
+        file: await fileData(file.value),
+        oldUsed: oldUsed.value,
+      };
       const summary = (r: any) =>
         r.added +
         (r.added === 1 ? ' Bestellung · ' : ' Bestellungen · ') +
@@ -194,23 +199,42 @@ function apply() {
         (r.grown.length
           ? '\n\nIn der Datei stehen mehr Positionen als gespeichert. Bitte dort selbst ergänzen: ' +
             r.grown.slice(0, 10).join(', ')
+          : '') +
+        (r.undated.length
+          ? '\n\nOhne Datum, daher nicht übernommen: ' + r.undated.join(', ')
           : '');
       const preview = await call('import', { ...input, preview: true });
       if (!preview.added) {
-        if (preview.grown.length) error.value = summary(preview);
+        if (preview.grown.length || preview.undated.length)
+          error.value = summary(preview);
         else message.value = summary(preview);
         return;
       }
-      if (
-        !confirm(
-          summary(preview) +
-            '\n\nBestellungen übernehmen und Lagerbestand erhöhen?',
-        )
-      )
-        return;
-      const result = await call('import', input);
+      const chosen = await pick({
+        title: 'Bestellungen übernehmen',
+        action: 'übernehmen',
+        hint: summary(preview),
+        groups: grouped(
+          preview.orders as Row[],
+          (x) =>
+            x.used
+              ? 'Schon verbaut, Lagerbestand bleibt gleich'
+              : 'Lagerbestand wird erhöht',
+          (x) => ({
+            id: x.id,
+            date: x.date,
+            name: x.name + ' ' + x.invoice,
+            amount: x.amount,
+            note:
+              x.positions + (x.positions === 1 ? ' Position' : ' Positionen'),
+          }),
+        ),
+      });
+      if (!chosen?.size) return;
+      const result = await call('import', { ...input, only: [...chosen] });
       await load(['parts', 'orders']);
-      message.value = summary(result);
+      if (result.undated.length) error.value = summary(result);
+      else message.value = summary(result);
       return;
     }
     const input = {
@@ -546,6 +570,11 @@ async function offer() {
         Lagerware leer lassen. „Für wen“ ist nur für Mitbestellungen ohne
         Lagerzugang. Vorhandene Bestellungen werden übersprungen.
       </p>
+      <label v-if="kind === 'orders'" class="check"
+        ><input v-model="oldUsed" type="checkbox" :disabled="busy" />Teile aus
+        Bestellungen, die älter als drei Monate sind, sind schon verbaut (kein
+        Lagerzugang)</label
+      >
       <input
         aria-label="Importdatei"
         :disabled="busy"

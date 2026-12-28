@@ -92,4 +92,7 @@ const on = (e: Event) => (e.target as HTMLInputElement).checked;
 .amount {
   white-space: nowrap;
 }
+.sheet > small {
+  white-space: pre-line;
+}
 </style>

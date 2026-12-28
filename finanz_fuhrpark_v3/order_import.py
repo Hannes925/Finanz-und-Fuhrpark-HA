@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from datetime import date
+from itertools import islice
 from decimal import Decimal, InvalidOperation
 import re
 from fastapi import HTTPException
@@ -43,6 +44,19 @@ def order_codes(o):
     return {order_code(x) for x in (o["invoice"], o["reference"]) if order_code(x)}
 
 
+def same_unit(a, b):
+    """"Stk", "Stk." and "Stück" are one unit."""
+    def plain(x):
+        x = code(x).strip(".")
+        return "stk" if x in ("st", "stk", "stck", "stück", "stueck") else x
+    return plain(a) == plain(b)
+
+
+def same_number(a, b):
+    """Long numbers identify an order even if the dealer uses several shop names."""
+    return any(len(x) >= 7 for x in order_codes(a) & order_codes(b)) and near(a["date"], b["date"], 60)
+
+
 def contents(items):
     """Parts and quantities, however they are sorted."""
     return sorted((code(x["number"]) or norm(x["name"]), x["qty"]) for x in items)
@@ -66,7 +80,7 @@ def duplicate_orders(db, s, body):
         if keep["id"] in gone:
             continue
         for o in orders[n + 1:]:
-            if o["id"] in gone or norm(o["name"]) != norm(keep["name"]):
+            if o["id"] in gone or norm(o["name"]) != norm(keep["name"]) and not same_number(o, keep):
                 continue
             total = worth(o) == worth(keep)
             equal = total and contents(o["items"]) == contents(keep["items"])
@@ -177,9 +191,16 @@ def save_invoice(db, s, body):
     return result
 
 
-def import_orders(db, s, header, table, loose=False, used=False, reference=""):
-    """loose: accept numbers without a maker. used: installed long ago, no stock."""
+def import_orders(db, s, header, table, loose=False, used=False, reference="", old_used=False, only=None):
+    """loose: accept numbers without a maker. used: installed long ago, no stock.
+
+    old_used: treat orders older than three months as used. only: ticked orders.
+    """
     from ledger import one
+
+    check(only is None or isinstance(only, list), "Auswahl prüfen.")
+    table = list(islice(table, 50001))
+    undated = {}
 
     groups = {}
     ignored = {}
@@ -189,6 +210,13 @@ def import_orders(db, s, header, table, loose=False, used=False, reference=""):
         suppliers.setdefault(norm(order["name"]), " ".join(order["name"].split()))
     ident = order_code if loose else norm
     existing = {(norm(o["name"]), ident(o["invoice"])): o for o in orders}
+    known = {}  # Orders of the file by the stored order they repeat.
+
+    def stored(key, invoice, dt):
+        if key not in known:
+            other = dict(invoice=invoice, reference="", date=dt)
+            known[key] = existing.get(key) or (dt and next((o for o in orders if same_number(o, other)), None))
+        return known[key]
     cars = defaultdict(set)
     for c in rows(db, s, "cars"):
         cars[norm(c["name"])].add(c["id"])
@@ -224,12 +252,21 @@ def import_orders(db, s, header, table, loose=False, used=False, reference=""):
             check(supplier and invoice, "Lieferant und Bestellnummer fehlen.")
             supplier = suppliers.setdefault(norm(supplier), " ".join(supplier.split()))
             key = (norm(supplier), ident(invoice))
-            if key in existing:
+            when = line.get("datum") or line.get("bestelldatum")
+            dt = day(when) if when else groups[key]["date"] if key in groups else ""
+            if stored(key, invoice, dt):
                 ignored[key] = ignored.get(key, 0) + 1
                 continue
-            dt = day(line.get("datum") or line.get("bestelldatum"))
+            # One order without a date does not stop the others.
+            check(dt or not loose, "Datum fehlt.")
+            if not dt or key in undated:
+                undated[key] = invoice
+                check(key not in groups, "Datum fehlt.")
+                continue
+            if only is not None and "|".join(key) not in only:
+                continue
             group = groups.setdefault(
-                key, dict(name=supplier, invoice=invoice, date=dt, used=used, reference=reference, items=[])
+                key, dict(name=supplier, invoice=invoice, date=dt, used=used or old_used and not near(dt, date.today().isoformat(), 90), reference=reference, items=[])
             )
             check(dt == group["date"], "Verschiedene Daten für dieselbe Bestellung.")
             for name, k in [("versand", "shipping"), ("rabatt", "discount")]:
@@ -287,6 +324,9 @@ def import_orders(db, s, header, table, loose=False, used=False, reference=""):
                 found = set(oems.get(code(oem), ()))
                 if variant:
                     found.update(numbers.get(code(variant), ()))
+                    # A part from an invoice that did not name the maker.
+                    if not found and len(numbers.get(code(number), ())) == 1:
+                        found.update(numbers[code(number)])
                 if loose:
                     found = set(filter(None, [index.loose(maker, number)]))
                 check(
@@ -296,7 +336,7 @@ def import_orders(db, s, header, table, loose=False, used=False, reference=""):
                 if found:
                     p = one(db, s, found.pop(), "parts")
                     check(
-                        not unit or not p["unit"] or norm(unit) == norm(p["unit"]),
+                        not unit or not p["unit"] or same_unit(unit, p["unit"]),
                         "Abweichende Einheit.",
                     )
                     check(
@@ -354,7 +394,7 @@ def import_orders(db, s, header, table, loose=False, used=False, reference=""):
             check(False, f"Zeile {n}: {e.detail}")
         except (ValueError, TypeError, KeyError, InvalidOperation, OverflowError):
             check(False, f"Zeile {n}: Datum und Werte prüfen.")
-    check(groups or ignored, "Keine Bestellpositionen gefunden.")
+    check(groups or ignored or undated or only is not None, "Keine Bestellpositionen gefunden.")
     for order in groups.values():
         try:
             put(db, s, "orders", order)
@@ -367,6 +407,10 @@ def import_orders(db, s, header, table, loose=False, used=False, reference=""):
         positions=count,
         foreign=free,
         # Known orders stay untouched. Name those with more lines than stored.
-        grown=[existing[k]["invoice"] for k, n in ignored.items()
-               if n > len(existing[k]["items"])],
+        grown=[known[k]["invoice"] for k, n in ignored.items()
+               if n > len(known[k]["items"])],
+        undated=list(undated.values()),
+        orders=[dict(id="|".join(k), name=o["name"], invoice=o["invoice"], date=o["date"], used=o["used"],
+                     positions=len(o["items"]), amount=worth(dict(dict(shipping=0, discount=0), **o)))
+                for k, o in groups.items()],
     )

@@ -147,13 +147,16 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
                 buffer="Datum;Bestellnummer;Lieferant;OEM-Nummer;Bezeichnung;Menge;Einzelpreis\n2026-01-01;ABC;Testhandel;Q777;Testteil;3;2,44".encode(),
             ),
         )
-        p.once("dialog", decline)
-        with p.expect_event("dialog"):
-            click("Vorschau prüfen")
-        assert "1 neuer Artikel" in warnings[-1]
-        assert not p.locator(".row").get_by_text("Testhandel", exact=True).count()
-        p.once("dialog", lambda d: d.accept())
+        p.get_by_label("schon verbaut").uncheck()
         click("Vorschau prüfen")
+        p.get_by_text("Lagerbestand wird erhöht (1)").wait_for()
+        assert "1 neuer Artikel" in p.locator(".overlay").inner_text()
+        assert "1 Position" in p.locator(".overlay .group").inner_text()
+        click("Abbrechen")
+        p.locator(".overlay").wait_for(state="detached")
+        assert not p.locator(".row").get_by_text("Testhandel", exact=True).count()
+        click("Vorschau prüfen")
+        click("1 übernehmen")
         p.locator(".row").get_by_text("Testhandel", exact=True).wait_for()
         click("Ersatzteile")
         p.get_by_text("Q777 · Testteil", exact=True).wait_for()

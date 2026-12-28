@@ -1,6 +1,6 @@
 {
   "name": "fuhrpark-ui",
-  "version": "3.6.1",
+  "version": "3.6.2",
   "description": "",
   "scripts": {
     "build": "vue-tsc --noEmit && vite build"

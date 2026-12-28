@@ -343,9 +343,14 @@ function info(x: Row) {
     case 'service':
       return date(x.date) + ' · ' + fmt(x.km) + ' km · ' + x.type;
     case 'orders':
-      return [date(x.date), x.invoice, x.items.length + ' Positionen'].join(
-        ' · ',
-      );
+      return [
+        date(x.date),
+        x.invoice,
+        x.items.length + (x.items.length === 1 ? ' Position' : ' Positionen'),
+        x.used ? 'schon verbaut' : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
     case 'parts':
       return [x.cars.map((id: string) => name('cars', id)).join(', ')]
         .filter(Boolean)

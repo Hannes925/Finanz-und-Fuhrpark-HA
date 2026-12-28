@@ -84,10 +84,12 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     before = read()
     summary = load(out.getvalue(), True)
     assert read() == before
-    assert summary == dict(added=2, created=2, positions=21, foreign=1, skipped=0, grown=[]), (
+    listed = summary.pop("orders")
+    assert [(o["invoice"], o["positions"], o["used"]) for o in listed] == [("0001", 20, False), ("0001", 1, False)]
+    assert summary == dict(added=2, undated=[], created=2, positions=21, foreign=1, skipped=0, grown=[]), (
         summary
     )
-    assert load(out.getvalue()) == summary
+    assert dict(load(out.getvalue()), orders=listed) == dict(summary, orders=listed)
     snap = read()
     assert len(snap["parts"]) == 3
     assert snap["parts"][0]["cars"] == [a, b] and snap["parts"][0]["stock"] == 20
@@ -151,3 +153,36 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     assert len(read()["orders"]) == before + 1
     assert read()["orders"][-1]["name"] == "Demo"
     print("PASS supplier reuse and duplicate detection")
+
+    # An invoice stored without makers, then the same order from a table under another shop name.
+    body = dict(name="Autodoc", invoice="90000001", date="2020-03-01", used=True, shipping=0, discount=0, items=[
+        dict(name="Lagersatz", maker="", number="55500011", oem="", unit="Stk.", qty=1, price=1000)])
+    send("invoice-save", order=body)
+    known = read()["parts"][-1]
+    assert known["variants"] == "55500011" and known["unit"] == "Stk."
+    today = datetime.now().date().isoformat()
+    rows = (
+        "teile shop;90000001;01.03.2020;;Lagersatz;WERK;55500011;1;10;;;;;Stk\n"
+        "teile shop;90000002;02.04.2020;;Lagersatz;WERK;55500011;2;12;;;;;Stk\n"
+        f"teile shop;90000003;{today};;Lagersatz;WERK;555 000 11;3;12;;;;;Stück\n"
+        "teile shop;90000004;;;Dichtung;WERK;777;1;5;;;;;Stk\n"
+        "teile shop;90000005;01.03.2021;;Lagersatz;WERK;55500011;1;12;;;;;Stk\n"
+    ).encode()
+    count = len(read()["parts"])
+    def orders(**more):
+        return send("import", kind="orders", oldUsed=True, file=base64.b64encode(tpl("csv") + rows).decode(), **more)
+    r = orders(preview=True)
+    assert (r["added"], r["skipped"], r["created"], r["undated"]) == (3, 1, 0, ["90000004"]), r
+    assert [o["used"] for o in r["orders"]] == [True, False, True]
+    r = orders(only=[o["id"] for o in r["orders"][:2]])
+    assert r["added"] == 2
+    snapshot = read()
+    part = next(p for p in snapshot["parts"] if p["id"] == known["id"])
+    assert len(snapshot["parts"]) == count and part["stock"] == 3
+    assert part["alternatives"] == [{"maker": "WERK", "number": "55500011"}]
+    r = orders()
+    assert (r["added"], r["skipped"]) == (1, 3)
+    # A different order with the same long number years apart stays separate.
+    r = load(tpl("csv") + b"Anderer;90000001;01.03.2024;;Lagersatz;WERK;55500011;1;10\n")
+    assert r["added"] == 1
+    print("PASS order known from an invoice, units, installed parts, missing date, selection")

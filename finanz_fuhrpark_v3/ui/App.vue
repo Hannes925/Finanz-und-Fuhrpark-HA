@@ -271,7 +271,7 @@ function go(k: string) {
   <div class="entry" v-if="!logged">
     <form class="sheet" @submit.prevent="login">
       <div class="brand">
-        <CarFront /> Finanz &amp; Fuhrpark <small>3.6.1</small>
+        <CarFront /> Finanz &amp; Fuhrpark <small>3.6.2</small>
       </div>
       <h1>{{ initial ? 'Neu einrichten' : 'Anmelden' }}</h1>
       <template v-if="initial">
@@ -354,7 +354,7 @@ function go(k: string) {
   <div v-else class="shell">
     <aside>
       <div class="brand">
-        <CarFront /> Finanz &amp; Fuhrpark <small>3.6.1</small>
+        <CarFront /> Finanz &amp; Fuhrpark <small>3.6.2</small>
       </div>
       <div class="switch">
         <button :class="{ active: !unlocked }" @click="garage">
@@ -387,7 +387,7 @@ function go(k: string) {
           <ArrowLeft />
         </button>
         <small
-          ><Database /> {{ unlocked ? 'FINANZEN' : 'WERKSTATT' }} · 3.6.1</small
+          ><Database /> {{ unlocked ? 'FINANZEN' : 'WERKSTATT' }} · 3.6.2</small
         ><button v-if="unlocked" @click="garage">
           <ShieldCheck />Finanzen sperren
         </button>
