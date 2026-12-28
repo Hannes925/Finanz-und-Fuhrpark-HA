@@ -136,6 +136,44 @@ def run_api():
         store(r)
         assert read(pdf(*ORDER))["similar"] == "D91-2"
 
+        # The invoice writes the order number of the confirmation differently.
+        late = INVOICE.replace("MID123", "MIDED91777").replace("TEST/22/09/1", "TEST/22/09/2")
+        first = read(pdf(ORDER[0].replace("D91-1", "D91-777"), ORDER[1]))
+        store(first, reference=first["other"])
+        r = read(pdf(late))
+        assert r["known"] and r["knownNumber"] == "D91-777" and r["knownTotal"] == 8021 and r["total"] == 7372
+        store(r, 409)
+        # An invoice number is remembered, also if the dealer is renamed.
+        r = read(pdf(late.replace("MIDED91777", "MIDED91888")))
+        store(r, reference=r["other"])
+        o = next(o for o in get("orders") if o["reference"] == "TEST/22/09/2")
+        api("save", kind="orders", value=dict(o, name="Anderer Name"))
+        assert read(pdf(late.replace("MIDED91777", "MIDED91999")))["known"]
+
+        # Orders stored twice by 3.6.0: the paid one stays, stock is taken back.
+        part = api("save", kind="parts", value=dict(name="Doppelt", oem="DD-1"))
+        def twice(invoice, day, qty=2, price=500, **kw):
+            return api("save", kind="orders", value=dict(name="Händler", invoice=invoice, date=day, items=[dict(part=part["id"], qty=qty, price=price)], **kw))
+        stock = lambda: next(p for p in get("parts") if p["id"] == part["id"])["stock"]
+        a, paid = twice("ATD-7-9", "2024-05-01"), twice("MIDEATD79", "2024-05-07")
+        x, y = twice("P1", "2024-08-01"), twice("P2", "2024-08-02")
+        twice("ATD-7-9", "2025-05-01", qty=1), twice("Z", "2025-07-01")
+        api("unlock", pin="1234")
+        acc = api("save", kind="accounts", value=dict(name="Konto", start="2020-01-01"))
+        cat = api("save", kind="categories", value=dict(parent="Auto", name="Teile"))
+        for o in (paid, x, y):
+            t = api("save", kind="tx", value=dict(account=acc["id"], date=o["date"], name="Zahlung", amount=-1000, category=cat["id"]))
+            api("save", kind="matches", value=dict(tx=t["id"], target=o["id"]))
+        assert stock() == 11
+        mine = lambda r: [(v["number"], v["keep"], v["paid"], v["stock"], v["off"]) for v in r["rows"] if v["keep"] == "MIDEATD79"]
+        r = api("order-duplicates")
+        assert mine(r) == [("ATD-7-9", "MIDEATD79", True, 2, False), ("ATD-7-9", "MIDEATD79", True, 1, True)] and r["blocked"] == 1, r
+        assert stock() == 11 and r["deleted"] == 0
+        assert api("order-duplicates", only=[a["id"], x["id"], y["id"]])["deleted"] == 1
+        assert stock() == 9 and len(get("matches")) == 3
+        assert next(o for o in get("orders") if o["id"] == paid["id"])["reference"] == "ATD-7-9"
+        assert a["id"] not in {o["id"] for o in get("orders")}
+
         r = read(pdf(OTHER))
         assert r["unknown"] and (r["name"], r["invoice"], r["date"], r["total"]) == ("Teile Muster e.U.", "R-77", "2026-12-03", 5100), r
         assert [(i["name"], i["maker"], i["number"], i["qty"], i["price"]) for i in r["items"]] == [("Bremsbeläge", "ATE", "B-4711", 2, 2550)], r["items"]
@@ -202,9 +240,27 @@ def run_browser():
             sheet.wait_for(state="detached")
             expect(p.locator(".row")).to_have_count(2)
             text = p.inner_text("body")
-            assert "a (1).pdf (schon vorhanden)" in text and "scan.pdf (Das PDF enthält keinen Text" in text, text
-            p.locator("nav").get_by_text("Ersatzteile", exact=True).click()
+            assert "a (1).pdf (schon vorhanden als 300400)" in text and "scan.pdf (Das PDF enthält keinen Text" in text, text
+            click("Doppelte Bestellungen suchen")
+            p.get_by_text("Keine doppelten Bestellungen gefunden.").wait_for()
+            twin = ORDER[0].replace("D91-1", "X91-5")
+            p.get_by_label("PDF-Rechnungen").set_input_files([file("c.pdf", pdf(twin, ORDER[1])), file("d.pdf", pdf(twin.replace("X91-5", "X91-6"), ORDER[1]))])
+            click("3 Teile übernehmen, 2 neu")
+            sheet.get_by_text("d.pdf · 2 von 2").wait_for()
+            sheet.get_by_text("Achtung: Bestellung X91-5").wait_for()
+            click("3 Teile übernehmen")
+            sheet.wait_for(state="detached")
             expect(p.locator(".row")).to_have_count(4)
+            click("Doppelte Bestellungen suchen")
+            sheet.get_by_text("Bleibt: X91-5 vom 19.10.2025").wait_for()
+            sheet.locator(".group input").first.check()
+            if os.environ.get("SHOTS"):
+                p.screenshot(path=os.environ["SHOTS"] + "/22-doppelt.png")
+            click("1 löschen")
+            sheet.wait_for(state="detached")
+            expect(p.locator(".row")).to_have_count(3)
+            p.locator("nav").get_by_text("Ersatzteile", exact=True).click()
+            expect(p.locator(".row")).to_have_count(6)
             p.get_by_text("104998").first.wait_for()
             assert not errors, errors
             b.close()

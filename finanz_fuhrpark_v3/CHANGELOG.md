@@ -1,3 +1,9 @@
+# 3.6.1
+
+- Rechnung und Bestellbestätigung derselben Bestellung werden als gleich erkannt, auch wenn die Nummer anders geschrieben ist (ATD-123-… und MIDEATD123…).
+- „Doppelte Bestellungen suchen“ findet bereits doppelt gespeicherte und löscht die ausgewählten samt Lagerzugang. Die Bestellung mit verknüpfter Zahlung bleibt.
+- Die Rechnungsnummer wird zusätzlich zur Bestellnummer gespeichert. Bei gleichem Lieferanten und Betrag fragt die App vor dem Speichern nach.
+
 # 3.6.0
 
 - Rechnungen und Bestellbestätigungen als PDF bei den Bestellungen importieren, auch mehrere auf einmal. Autodoc und Motointegrator werden erkannt, bei anderen Lieferanten versucht die App es anhand von Menge, Preis und Summe.

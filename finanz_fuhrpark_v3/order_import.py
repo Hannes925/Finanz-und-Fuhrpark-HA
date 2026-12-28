@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 import re
 from fastapi import HTTPException
-from ledger import put, rows
+from ledger import put, remove, rows
 from vault import check
 from values import cents, day, decimal
 
@@ -31,6 +31,62 @@ def positive(v, price=False):
         "Positive Menge mit maximal fünf Nachkommastellen angeben.",
     )
     return float(number)
+
+
+def order_code(s):
+    """One order, two spellings: ATD-123-456 in the confirmation, MIDEATD123456 on the invoice."""
+    s = re.sub(r"[\W_]+", "", s.casefold())
+    return re.sub(r"^mide(?=[a-z]+\d)", "", s)
+
+
+def order_codes(o):
+    return {order_code(x) for x in (o["invoice"], o["reference"]) if order_code(x)}
+
+
+def contents(items):
+    """Parts and quantities, however they are sorted."""
+    return sorted((code(x["number"]) or norm(x["name"]), x["qty"]) for x in items)
+
+
+def near(a, b, days=30):
+    return abs((date.fromisoformat(a) - date.fromisoformat(b)).days) <= days
+
+
+def duplicate_orders(db, s, body):
+    """List orders stored twice, and delete those ticked in `only`."""
+    orders = sorted(rows(db, s, "orders"), key=lambda o: o["date"])
+    # Which orders have a payment is visible without the finance PIN.
+    paid = {r[0] for r in db.execute(
+        "SELECT e.dst FROM edges e JOIN records r ON r.id=e.src WHERE r.kind='matches'")}
+    orders.sort(key=lambda o: o["id"] not in paid)
+    only = body.get("only", [])
+    check(isinstance(only, list), "Auswahl prüfen.")
+    found, blocked, deleted, gone = [], 0, 0, set()
+    for n, keep in enumerate(orders):
+        if keep["id"] in gone:
+            continue
+        for o in orders[n + 1:]:
+            if o["id"] in gone or norm(o["name"]) != norm(keep["name"]):
+                continue
+            total = worth(o) == worth(keep)
+            equal = total and contents(o["items"]) == contents(keep["items"])
+            number = bool(order_codes(o) & order_codes(keep))
+            if not number and not (equal and near(o["date"], keep["date"])):
+                continue
+            gone.add(o["id"])
+            if o["id"] in paid:  # Both have a payment, so they are two purchases.
+                blocked += 1
+                continue
+            stock = 0 if o["used"] else sum(x["qty"] for x in o["items"] if x["part"])
+            found.append(dict(id=o["id"], date=o["date"], number=o["invoice"], amount=worth(o),
+                              positions=len(o["items"]), stock=stock, off=not (number and total),
+                              keep=keep["invoice"], keepDate=keep["date"], paid=keep["id"] in paid))
+            if o["id"] in only:
+                remove(db, s, "orders", o)
+                deleted += 1
+                if not keep["reference"] and norm(o["invoice"]) != norm(keep["invoice"]):
+                    keep = put(db, s, "orders", dict(keep, reference=o["invoice"]), True)
+    return dict(rows=found, blocked=blocked, deleted=deleted)
 
 
 class PartIndex:
@@ -85,11 +141,15 @@ def read_invoice(db, s, body):
         i["part"] = index.loose(i["maker"], i["number"]) if i["number"] else ""
         i["partName"] = names.get(i["part"], "")
     same = [o for o in orders if norm(o["name"]) == norm(found["name"])]
-    known = {norm(x) for x in (found["invoice"], found["other"]) if x}
-    found["known"] = any(norm(o["invoice"]) in known for o in same)
+    codes = order_codes(dict(invoice=found["invoice"], reference=found["other"]))
+    # A long number is unique, even if the dealer was renamed.
+    long = {x for x in codes if len(x) >= 7}
+    known = next((o for o in orders if order_codes(o) & (codes if o in same else long)), None)
+    found["known"] = bool(known)
+    found["knownNumber"] = known["invoice"] if known else ""
+    found["knownTotal"] = worth(known) if known else 0
     found["similar"] = next((o["invoice"] or o["date"] for o in same if found["total"] and found["date"]
-                             and abs((date.fromisoformat(o["date"]) - date.fromisoformat(found["date"])).days) <= 30
-                             and worth(o) == found["total"]), "")
+                             and near(o["date"], found["date"]) and worth(o) == found["total"]), "")
     return found
 
 
@@ -111,12 +171,13 @@ def save_invoice(db, s, body):
     table = [[o["name"], o["invoice"], o["date"], i["name"], i["maker"], i["number"], i["qty"],
               Decimal(i["price"]) / 100, o.get("car", ""), Decimal(o["shipping"]) / 100,
               Decimal(o["discount"]) / 100] for i in items]
-    result = import_orders(db, s, header, table, loose=True, used=o.get("used") is True)
+    result = import_orders(db, s, header, table, loose=True, used=o.get("used") is True,
+                           reference=str(o.get("reference") or ""))
     check(result["added"], "Diese Bestellung ist bereits vorhanden.", 409)
     return result
 
 
-def import_orders(db, s, header, table, loose=False, used=False):
+def import_orders(db, s, header, table, loose=False, used=False, reference=""):
     """loose: accept numbers without a maker. used: installed long ago, no stock."""
     from ledger import one
 
@@ -126,7 +187,8 @@ def import_orders(db, s, header, table, loose=False, used=False):
     suppliers = {}
     for order in orders:
         suppliers.setdefault(norm(order["name"]), " ".join(order["name"].split()))
-    existing = {(norm(o["name"]), norm(o["invoice"])): o for o in orders}
+    ident = order_code if loose else norm
+    existing = {(norm(o["name"]), ident(o["invoice"])): o for o in orders}
     cars = defaultdict(set)
     for c in rows(db, s, "cars"):
         cars[norm(c["name"])].add(c["id"])
@@ -161,13 +223,13 @@ def import_orders(db, s, header, table, loose=False, used=False):
             )
             check(supplier and invoice, "Lieferant und Bestellnummer fehlen.")
             supplier = suppliers.setdefault(norm(supplier), " ".join(supplier.split()))
-            key = (norm(supplier), norm(invoice))
+            key = (norm(supplier), ident(invoice))
             if key in existing:
                 ignored[key] = ignored.get(key, 0) + 1
                 continue
             dt = day(line.get("datum") or line.get("bestelldatum"))
             group = groups.setdefault(
-                key, dict(name=supplier, invoice=invoice, date=dt, used=used, items=[])
+                key, dict(name=supplier, invoice=invoice, date=dt, used=used, reference=reference, items=[])
             )
             check(dt == group["date"], "Verschiedene Daten für dieselbe Bestellung.")
             for name, k in [("versand", "shipping"), ("rabatt", "discount")]:

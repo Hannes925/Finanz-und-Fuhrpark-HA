@@ -15,7 +15,7 @@ SCHEMA = {
     "service": "car:@cars date:d km:n name type cost:c note next:d nextKm:n items:lines",
     "parts": "name oem info price:c aliases variants alternatives:choices cars:*cars screws:*parts stock:n minimum:n unit",
     "freight": "name shipping:c",
-    "orders": "name date:d invoice shipping:c discount:c used:b items:lines",
+    "orders": "name date:d invoice reference shipping:c discount:c used:b items:lines",
     "accounts": "name start:d opening:c savings catalog:b bankColumns",
     "categories": "name parent approved:b",
     "tx": "account:@accounts date:d name amount:c category:@categories note bankId sourceRef importMain importSub importKey learned:b declined:b released:b",

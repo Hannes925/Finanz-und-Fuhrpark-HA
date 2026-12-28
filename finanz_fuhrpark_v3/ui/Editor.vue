@@ -104,6 +104,7 @@ const fields: Record<string, string[]> = {
   orders: [
     'name|Lieferant|supplier',
     'invoice|Bestellnummer',
+    'reference|Rechnungsnummer',
     'date|Bestelldatum|date',
     'shipping|Versand|money',
     'discount|Rabatt|money',

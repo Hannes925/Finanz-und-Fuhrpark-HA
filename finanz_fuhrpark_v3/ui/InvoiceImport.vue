@@ -11,11 +11,14 @@ import {
   fileData,
   amount,
   euro,
+  date,
+  fmt,
   sum,
   today,
   type Row,
 } from './model';
 import { onBack } from './back';
+import { grouped, pick } from './pick';
 const queue = ref<File[]>([]),
   total = ref(0),
   done = ref<string[]>([]),
@@ -47,7 +50,15 @@ async function next() {
     try {
       const r = await call('invoice-read', { file: await fileData(file) });
       if (r.known) {
-        skipped.value.push(file.name + ' (schon vorhanden)');
+        skipped.value.push(
+          file.name +
+            ' (schon vorhanden als ' +
+            r.knownNumber +
+            (r.total && r.total !== r.knownTotal
+              ? ', dort mit ' + euro(r.knownTotal) + ' statt ' + euro(r.total)
+              : '') +
+            ')',
+        );
         continue;
       }
       // Parts from old invoices are most likely built in by now.
@@ -87,9 +98,19 @@ const created = computed(
 function submit() {
   run(async () => {
     const o = d.value!;
+    if (
+      o.similar &&
+      !confirm(
+        'Bestellung ' +
+          o.similar +
+          ' hat denselben Lieferanten und Betrag. Trotzdem ein zweites Mal übernehmen?',
+      )
+    )
+      return;
     const input = {
       name: o.name,
       invoice: o.invoice,
+      reference: o.other,
       date: o.date,
       car: o.car,
       used: o.used,
@@ -107,6 +128,53 @@ function submit() {
     await load(['parts', 'orders']);
     done.value.push(o.file);
     await next();
+  });
+}
+function duplicates() {
+  run(async () => {
+    const p = await call('order-duplicates');
+    const blocked = p.blocked
+      ? ' ' +
+        p.blocked +
+        ' weitere haben jeweils eine eigene Zahlung und bleiben.'
+      : '';
+    if (!p.rows.length) {
+      message.value = 'Keine doppelten Bestellungen gefunden.' + blocked;
+      return;
+    }
+    const chosen = await pick({
+      title: 'Doppelte Bestellungen löschen',
+      action: 'löschen',
+      hint:
+        'Angehakte Bestellungen werden gelöscht, ihr Lagerzugang wird zurückgenommen. Verknüpfte Zahlungen bleiben erhalten.' +
+        blocked,
+      groups: grouped(
+        p.rows as Row[],
+        (x) =>
+          'Bleibt: ' +
+          x.keep +
+          ' vom ' +
+          date(x.keepDate) +
+          (x.paid ? ', mit Zahlung verknüpft' : ''),
+        (x) => ({
+          id: x.id,
+          date: x.date,
+          name: x.number || 'Ohne Bestellnummer',
+          amount: x.amount,
+          off: x.off,
+          note:
+            x.positions +
+            ' Positionen · ' +
+            (x.stock
+              ? 'Lagerbestand sinkt um ' + fmt(x.stock)
+              : 'Lagerbestand bleibt gleich'),
+        }),
+      ),
+    });
+    if (!chosen?.size) return;
+    const r = await call('order-duplicates', { only: [...chosen] });
+    await load(['parts', 'orders']);
+    message.value = r.deleted + ' doppelte Bestellung(en) gelöscht';
   });
 }
 function skip() {
@@ -138,6 +206,9 @@ onBack(() => {
       :disabled="busy"
       @change="choose"
     />
+    <button :disabled="busy" @click="duplicates">
+      Doppelte Bestellungen suchen
+    </button>
     <div v-if="skipped.length" role="status">
       <small v-for="x in skipped" :key="x" class="block"
         >Nicht übernommen: {{ x }}</small

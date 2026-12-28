@@ -248,6 +248,7 @@ const list = computed(() =>
         !x.category ? x.importMain : '',
         !x.category ? x.importSub : '',
         x.invoice,
+        x.reference,
         x.oem,
         x.aliases,
         x.info,

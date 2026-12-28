@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.6.0
+# Finanz und Fuhrpark 3.6.1
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.6.0. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.6.1. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -136,7 +136,8 @@ Unter **Fuhrpark → Bestellungen → Rechnung als PDF** eine oder mehrere Datei
 - Autodoc nennt keinen Hersteller. Er lässt sich ergänzen, sonst wird das Teil über die Artikelnummer geführt.
 - Ein Teil gilt als vorhanden, wenn Hersteller und Artikelnummer oder die OEM-Nummer übereinstimmen. Sonst wird es neu angelegt.
 - **Teile sind schon verbaut** ist bei Rechnungen vorausgewählt, die älter als drei Monate sind. Der Lagerbestand bleibt dann gleich. Das lässt sich später in der Bestellung ändern.
-- Bestellungen mit gleicher Bestell- oder Rechnungsnummer werden ausgelassen.
+- Bestellungen mit gleicher Bestell- oder Rechnungsnummer werden ausgelassen, auch wenn die Bestätigung die Nummer anders schreibt als die Rechnung. Haben Lieferant und Betrag schon eine Bestellung innerhalb von 30 Tagen, fragt die App nach.
+- **Doppelte Bestellungen suchen** listet bereits doppelt gespeicherte mit Haken auf. Beim Löschen wird der Lagerzugang zurückgenommen. Ist eine der beiden mit einer Zahlung verknüpft, bleibt diese. Haben beide eine eigene Zahlung, bleiben beide.
 
 ### Bestellungen aus Excel
 
