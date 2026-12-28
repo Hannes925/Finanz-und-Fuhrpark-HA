@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.5.0
+# Finanz und Fuhrpark 3.6.0
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.5.0. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.6.0. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -126,6 +126,19 @@ Bereits separat importierte Sparkontobewegungen vorab prüfen. Abweichende Texte
 Unter **Fuhrpark → Übersicht** ein Fahrzeug anlegen oder die gewünschte Karte auswählen und auf **Bearbeiten** tippen. Unter **Technische Daten** stehen Fahrgestellnummer, Motorcode, Getriebecode, Lacknummer und PR-Nummern. Die PR-Liste kann mehrere Zeilen enthalten. Alle fünf Angaben sind optional. Über **Alle Fahrzeuge** lassen sich die Karten gemeinsam anzeigen.
 
 ## Bestellimport und Tankungen
+
+### Rechnungen als PDF
+
+Unter **Fuhrpark → Bestellungen → Rechnung als PDF** eine oder mehrere Dateien auswählen. Die App liest Lieferant, Bestellnummer, Datum, Teile, Hersteller, Artikelnummern, Mengen, Preise, Versand und Rabatt und zeigt sie zur Prüfung. Jede Position lässt sich ändern oder abwählen. Darunter steht, ob die Summe mit dem PDF übereinstimmt.
+
+- Getestet sind Rechnungen von Autodoc und Motointegrator sowie Bestellbestätigungen von Motointegrator. Bei anderen Lieferanten sucht die App Zeilen, in denen Menge mal Preis die Summe ergibt. Diese Angaben genau vergleichen. Eingescannte PDFs enthalten keinen Text und werden nicht gelesen.
+- Alle Preise werden inklusive Mehrwertsteuer gespeichert, damit sie zur Zahlung am Konto passen. Nettopreise von Autodoc rechnet die App um. Gebühren und Rundungscent stehen bei Versand.
+- Autodoc nennt keinen Hersteller. Er lässt sich ergänzen, sonst wird das Teil über die Artikelnummer geführt.
+- Ein Teil gilt als vorhanden, wenn Hersteller und Artikelnummer oder die OEM-Nummer übereinstimmen. Sonst wird es neu angelegt.
+- **Teile sind schon verbaut** ist bei Rechnungen vorausgewählt, die älter als drei Monate sind. Der Lagerbestand bleibt dann gleich. Das lässt sich später in der Bestellung ändern.
+- Bestellungen mit gleicher Bestell- oder Rechnungsnummer werden ausgelassen.
+
+### Bestellungen aus Excel
 
 Unter Fuhrpark → Bestellungen → Import und Vorlagen gibt es CSV und Excel. Pro Position eine Zeile eintragen, auch bei einer Sammelbestellung. Lieferant, Bestellnummer und Datum müssen in jeder Zeile derselben Bestellung übereinstimmen. Menge und Einzelpreis sind Pflicht. Versand und Rabatt als positive Gesamtbeträge einmal pro Bestellung angeben. Identisch wiederholte Werte zählen nur einmal. Ein Rabatt über Warenwert plus Versand wird abgelehnt.
 

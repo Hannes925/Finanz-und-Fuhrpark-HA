@@ -1,7 +1,8 @@
 """One row per line item. Use the same stock movements as manual orders."""
 
 from collections import defaultdict
-from decimal import InvalidOperation
+from datetime import date
+from decimal import Decimal, InvalidOperation
 import re
 from fastapi import HTTPException
 from ledger import put, rows
@@ -32,7 +33,91 @@ def positive(v, price=False):
     return float(number)
 
 
-def import_orders(db, s, header, table):
+class PartIndex:
+    """Find stored parts by OEM number, or by maker and number."""
+
+    def __init__(self, parts, orders):
+        self.oems = defaultdict(set)
+        self.numbers = defaultdict(set)
+        self.bare = defaultdict(set)
+        for p in parts:
+            self.add(p)
+        for o in orders:
+            for x in o["items"]:
+                if x["part"] and code(x["maker"]) and code(x["number"]):
+                    self.numbers[code(x["maker"] + " " + x["number"])].add(x["part"])
+
+    def add(self, p):
+        for ref in [p["oem"], *re.split(r"[,;|/\n]", p["aliases"])]:
+            if code(ref):
+                self.oems[code(ref)].add(p["id"])
+        for a in p.get("alternatives", []):
+            if code(a["maker"]) and code(a["number"]):
+                self.numbers[code(a["maker"] + " " + a["number"])].add(p["id"])
+                self.bare[code(a["number"])].add(p["id"])
+        for variant in re.split(r"[,;|/\n]", p["variants"]):
+            if code(variant):
+                self.numbers[code(variant)].add(p["id"])
+                self.bare[code(variant)].add(p["id"])
+
+    def loose(self, maker, number):
+        """For invoices, where the maker is often missing. Only a unique hit counts."""
+        found = self.numbers.get(code(maker + " " + number), set()) if code(maker) else set()
+        found = found or self.numbers.get(code(number), set()) | self.oems.get(code(number), set())
+        if not found and not code(maker):
+            found = self.bare.get(code(number), set())
+        return next(iter(found)) if len(found) == 1 else ""
+
+
+def read_invoice(db, s, body):
+    """What a PDF contains, and what of it is stored already."""
+    from invoice_pdf import parse
+    from vault import un64
+
+    found = parse(un64(body["file"]))
+    parts, orders = rows(db, s, "parts"), rows(db, s, "orders")
+    index = PartIndex(parts, orders)
+    names = {p["id"]: p["name"] for p in parts}
+    makers = {code(a["maker"]): a["maker"] for p in parts for a in p["alternatives"] if a["maker"]}
+    makers.setdefault("mannfilter", "MANN-FILTER")
+    for i in found["items"]:
+        i["maker"] = makers.setdefault(code(i["maker"]), i["maker"])
+        i["part"] = index.loose(i["maker"], i["number"]) if i["number"] else ""
+        i["partName"] = names.get(i["part"], "")
+    same = [o for o in orders if norm(o["name"]) == norm(found["name"])]
+    known = {norm(x) for x in (found["invoice"], found["other"]) if x}
+    found["known"] = any(norm(o["invoice"]) in known for o in same)
+    found["similar"] = next((o["invoice"] or o["date"] for o in same if found["total"] and found["date"]
+                             and abs((date.fromisoformat(o["date"]) - date.fromisoformat(found["date"])).days) <= 30
+                             and worth(o) == found["total"]), "")
+    return found
+
+
+def worth(o):
+    return sum(round(x["qty"] * x["price"]) for x in o["items"]) + o["shipping"] - o["discount"]
+
+
+def save_invoice(db, s, body):
+    """Store a checked invoice through the same path as the table import."""
+    o = body["order"]
+    items = o["items"]
+    check(isinstance(items, list) and items, "Mindestens eine Position auswählen.")
+    for n, i in enumerate(items, 1):
+        check(str(i.get("number") or "").strip() and str(i.get("name") or "").strip(),
+              f"Position {n}: Bezeichnung und Artikelnummer angeben.")
+        check(type(i["price"]) is int, "Preis prüfen.")
+    header = ["lieferant", "bestellnummer", "datum", "bezeichnung", "hersteller", "artikelnummer", "menge",
+              "einzelpreis", "fahrzeug", "versand", "rabatt"]
+    table = [[o["name"], o["invoice"], o["date"], i["name"], i["maker"], i["number"], i["qty"],
+              Decimal(i["price"]) / 100, o.get("car", ""), Decimal(o["shipping"]) / 100,
+              Decimal(o["discount"]) / 100] for i in items]
+    result = import_orders(db, s, header, table, loose=True, used=o.get("used") is True)
+    check(result["added"], "Diese Bestellung ist bereits vorhanden.", 409)
+    return result
+
+
+def import_orders(db, s, header, table, loose=False, used=False):
+    """loose: accept numbers without a maker. used: installed long ago, no stock."""
     from ledger import one
 
     groups = {}
@@ -45,26 +130,8 @@ def import_orders(db, s, header, table):
     cars = defaultdict(set)
     for c in rows(db, s, "cars"):
         cars[norm(c["name"])].add(c["id"])
-    oems = defaultdict(set)
-    numbers = defaultdict(set)
-
-    def index(p):
-        for ref in [p["oem"], *re.split(r"[,;|/\n]", p["aliases"])]:
-            if code(ref):
-                oems[code(ref)].add(p["id"])
-        for a in p.get("alternatives", []):
-            if code(a["maker"]) and code(a["number"]):
-                numbers[code(a["maker"] + " " + a["number"])].add(p["id"])
-        for variant in re.split(r"[,;|/\n]", p["variants"]):
-            if code(variant):
-                numbers[code(variant)].add(p["id"])
-
-    for p in rows(db, s, "parts"):
-        index(p)
-    for o in orders:
-        for x in o["items"]:
-            if x["part"] and code(x["maker"]) and code(x["number"]):
-                numbers[code(x["maker"] + " " + x["number"])].add(x["part"])
+    index = PartIndex(rows(db, s, "parts"), orders)
+    oems, numbers = index.oems, index.numbers
     check(
         len(set(filter(None, header))) == len(list(filter(None, header))),
         "Doppelte Spaltenüberschrift.",
@@ -100,7 +167,7 @@ def import_orders(db, s, header, table):
                 continue
             dt = day(line.get("datum") or line.get("bestelldatum"))
             group = groups.setdefault(
-                key, dict(name=supplier, invoice=invoice, date=dt, items=[])
+                key, dict(name=supplier, invoice=invoice, date=dt, used=used, items=[])
             )
             check(dt == group["date"], "Verschiedene Daten für dieselbe Bestellung.")
             for name, k in [("versand", "shipping"), ("rabatt", "discount")]:
@@ -150,7 +217,7 @@ def import_orders(db, s, header, table):
             else:
                 has_variant = bool(code(maker) and code(number))
                 check(
-                    code(oem) or has_variant,
+                    code(oem) or has_variant or loose,
                     "Bitte OEM-Nummer oder Hersteller und Artikelnummer eintragen. "
                     "Die Artikelnummer allein ist nicht eindeutig.",
                 )
@@ -158,6 +225,8 @@ def import_orders(db, s, header, table):
                 found = set(oems.get(code(oem), ()))
                 if variant:
                     found.update(numbers.get(code(variant), ()))
+                if loose:
+                    found = set(filter(None, [index.loose(maker, number)]))
                 check(
                     len(found) <= 1,
                     "Mehrdeutige OEM- oder Artikelnummer. Bitte Zuordnung prüfen.",
@@ -192,7 +261,8 @@ def import_orders(db, s, header, table):
                         dict(
                             name=desc,
                             oem=oem,
-                            alternatives=[dict(maker=maker, number=number)] if maker or number else [],
+                            alternatives=[dict(maker=maker, number=number)] if has_variant or not loose and (maker or number) else [],
+                            variants="" if has_variant or not loose else number,
                             cars=[car] if car else [],
                             price=price,
                             unit=unit or "Stk.",
@@ -202,7 +272,7 @@ def import_orders(db, s, header, table):
                         True,
                     )
                     created += 1
-                index(p)
+                index.add(p)
                 part = p["id"]
             group["items"].append(
                 dict(

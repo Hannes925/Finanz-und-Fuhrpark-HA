@@ -1,3 +1,9 @@
+# 3.6.0
+
+- Rechnungen und Bestellbestätigungen als PDF bei den Bestellungen importieren, auch mehrere auf einmal. Autodoc und Motointegrator werden erkannt, bei anderen Lieferanten versucht die App es anhand von Menge, Preis und Summe.
+- Lieferant, Bestellung, Preise und neue Teile legt die App nach der Prüfung an. Vorhandene Teile werden verwendet, bereits erfasste Bestellungen ausgelassen.
+- Bestellungen lassen sich als „schon verbaut“ kennzeichnen. Dann ändern sie den Lagerbestand nicht.
+
 # 3.5.0
 
 - Folgeimporte setzen beim letzten Import fort: Vorhandene Buchungen werden ohne Rückfrage ausgelassen, nur neue übernommen. Die Reihenfolge in der Datei ist egal. Unklare Fälle erscheinen als Liste mit Haken.

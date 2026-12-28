@@ -46,6 +46,7 @@ import {
 import Editor from './Editor.vue';
 import { grouped, pick, type PickRow } from './pick';
 import Importer from './Importer.vue';
+import InvoiceImport from './InvoiceImport.vue';
 const props = defineProps<{ kind: string; accountId?: string }>();
 const emit = defineEmits<{ openAccount: [id?: string]; back: [] }>();
 const scope = computed(() =>
@@ -474,6 +475,7 @@ function bulk() {
     v-if="!accountId && ['tx', 'fuel', 'parts', 'orders'].includes(k)"
     :kind="k"
   />
+  <InvoiceImport v-if="k === 'orders'" />
   <label v-if="['parts', 'orders'].includes(k) && suppliers.length"
     >Lieferant filtern<select v-model="supplier">
       <option value="">Alle Lieferanten</option>

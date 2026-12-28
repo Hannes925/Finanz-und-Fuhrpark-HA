@@ -15,7 +15,7 @@ SCHEMA = {
     "service": "car:@cars date:d km:n name type cost:c note next:d nextKm:n items:lines",
     "parts": "name oem info price:c aliases variants alternatives:choices cars:*cars screws:*parts stock:n minimum:n unit",
     "freight": "name shipping:c",
-    "orders": "name date:d invoice shipping:c discount:c items:lines",
+    "orders": "name date:d invoice shipping:c discount:c used:b items:lines",
     "accounts": "name start:d opening:c savings catalog:b bankColumns",
     "categories": "name parent approved:b",
     "tx": "account:@accounts date:d name amount:c category:@categories note bankId sourceRef importMain importSub importKey learned:b declined:b released:b",
@@ -346,6 +346,8 @@ def put(db, s, k, value, internal=False, *, allow_unassigned=False):
 def movement(db, s, k, old, new):
     delta = {}
     for rec, factor in [(old, -1), (new, 1)]:
+        if rec.get("used"):  # An old invoice, the parts are built in already.
+            continue
         for line in rec.get("items", []):
             if line["part"]:
                 p = line["part"]

@@ -107,6 +107,7 @@ const fields: Record<string, string[]> = {
     'date|Bestelldatum|date',
     'shipping|Versand|money',
     'discount|Rabatt|money',
+    'used|Teile sind schon verbaut (kein Lagerzugang)|check',
   ],
   accounts: [
     'name|Kontoname',
