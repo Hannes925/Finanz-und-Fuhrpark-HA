@@ -54,21 +54,16 @@ const proposing = ref(false),
   reviewed = ref(false),
   suggestions = ref<Row[]>([]),
   selection = ref<number[]>([]);
-const doubles = ref<Row[]>([]),
-  keep = ref<number[]>([]),
-  checkedDoubles = ref(false);
-// Rows whose known category was unticked, once the list has been answered.
-let decline: number[] = [],
+// Answers from the lists before the import, valid for the chosen file.
+let keep: number[] = [],
+  checkedDoubles = false,
+  decline: number[] = [],
   checkedLearned = false;
 const reasons: Record<string, string> = {
-  content: 'Gleiches Datum, gleicher Betrag und Text',
+  similar: 'Vermutlich schon vorhanden, Betrag und Tag passen',
   pair: 'Passt zu einer vorhandenen Umbuchung',
+  gap: 'Fehlt im bereits importierten Zeitraum',
 };
-function confirmDoubles() {
-  checkedDoubles.value = true;
-  doubles.value = [];
-  apply();
-}
 const manualParent = ref(''),
   manualSub = ref('');
 const approvals = computed(() => {
@@ -120,11 +115,10 @@ function proceed() {
   apply();
 }
 function reset() {
-  proposing.value = reviewed.value = checkedDoubles.value = false;
-  doubles.value = [];
+  proposing.value = reviewed.value = checkedDoubles = false;
   decline = [];
   checkedLearned = false;
-  keep.value = [];
+  keep = [];
   suggestions.value = [];
   selection.value = [];
   manualParent.value = manualSub.value = '';
@@ -143,10 +137,6 @@ function cancel() {
     reset();
 }
 onBack(() => {
-  if (doubles.value.length) {
-    if (!busy.value) reset();
-    return true;
-  }
   if (proposing.value) {
     cancel();
     return true;
@@ -233,15 +223,34 @@ function apply() {
       defer: !repair.value && defer.value,
       assignments: choices.value,
       approvals: approvals.value,
-      keep: keep.value,
+      keep,
+      resume: true,
       learn: learn.value,
       decline,
     };
     if (props.kind === 'tx') {
       let preview = await call('import', { ...input, preview: true });
-      if (preview.duplicates.length && !checkedDoubles.value) {
-        doubles.value = preview.duplicates;
-        return;
+      // Exact repetitions are left out without asking.
+      const unsure = preview.duplicates.filter((x: Row) => reasons[x.reason]);
+      if (unsure.length && !checkedDoubles) {
+        const chosen = await pick({
+          title: 'Diese Buchungen auslassen?',
+          action: 'trotzdem übernehmen',
+          hint:
+            'Der letzte Import endete am ' +
+            date(preview.lastImport) +
+            '. Diese Buchungen liegen davor und werden ausgelassen. Setze nur dort einen Haken, wo du sie trotzdem übernehmen willst.',
+          groups: grouped(
+            unsure as Row[],
+            (x) => reasons[x.reason],
+            (x) => ({ ...(x as PickRow), id: String(x.row), off: true }),
+          ),
+        });
+        if (!chosen) return reset();
+        checkedDoubles = true;
+        input.keep = keep = [...chosen].map(Number);
+        if (keep.length)
+          preview = await call('import', { ...input, preview: true });
       }
       if (preview.learnedRows.length && !checkedLearned) {
         const chosen = await pick({
@@ -290,7 +299,11 @@ function apply() {
       }
       if (!preview.added && !preview.updated) {
         reset();
-        message.value = 'Keine neuen Buchungen in der Datei.';
+        message.value =
+          'Keine neuen Buchungen in der Datei.' +
+          (preview.lastImport
+            ? ' Letzter Import bis ' + date(preview.lastImport) + '.'
+            : '');
         return;
       }
       const account = records.accounts.find((a) => a.id === target.value);
@@ -332,11 +345,12 @@ function apply() {
             (preview.ambiguous.length > 20 ? ' …' : '') +
             ')'
           : '',
-        preview.duplicates.length
-          ? preview.duplicates.length +
-            ' mögliche Dubletten, davon ' +
-            keep.value.length +
-            ' trotzdem übernommen'
+        preview.lastImport
+          ? 'Letzter Import bis ' +
+            date(preview.lastImport) +
+            (preview.skipped
+              ? ' · ' + preview.skipped + ' schon vorhandene ausgelassen'
+              : '')
           : '',
         preview.ignored.length
           ? 'Summen- und Hinweiszeilen ausgelassen (Zeilen ' +
@@ -536,7 +550,7 @@ async function offer() {
         aria-label="Importdatei"
         :disabled="busy"
         type="file"
-        accept=".xlsx,.csv"
+        accept=".xlsx,.xls,.csv"
         @change="file = ($event.target as HTMLInputElement).files?.[0]"
       />
       <BankColumns
@@ -555,54 +569,6 @@ async function offer() {
       </button>
     </div>
   </component>
-  <div
-    class="overlay"
-    v-if="doubles.length"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Mögliche Dubletten"
-  >
-    <div class="sheet">
-      <h2>Mögliche Dubletten</h2>
-      <small
-        >{{ doubles.length }} Buchungen sind vermutlich schon vorhanden und
-        werden ausgelassen. Markiere nur jene, die du trotzdem übernehmen
-        willst.</small
-      >
-      <div class="list doubles">
-        <label v-for="t in doubles.slice(0, 300)" :key="t.row" class="check">
-          <input
-            type="checkbox"
-            v-model="keep"
-            :value="t.row"
-            :disabled="busy"
-          />
-          <span
-            ><strong>{{ t.name }}</strong
-            ><small
-              >Zeile {{ t.row }} · {{ date(t.date) }} ·
-              {{ euro(t.amount) }}</small
-            ><small>{{ reasons[t.reason] }}</small></span
-          >
-        </label>
-      </div>
-      <small v-if="doubles.length > 300"
-        >Die ersten 300 werden angezeigt. Auch die übrigen werden
-        ausgelassen.</small
-      >
-      <div class="line">
-        <button type="button" :disabled="busy" @click="reset">Abbrechen</button>
-        <button
-          type="button"
-          class="primary"
-          :disabled="busy"
-          @click="confirmDoubles"
-        >
-          Weiter
-        </button>
-      </div>
-    </div>
-  </div>
   <div
     class="overlay"
     v-if="proposing"
@@ -702,19 +668,3 @@ async function offer() {
     </form>
   </div>
 </template>
-<style scoped>
-.doubles {
-  max-height: 50dvh;
-  overflow: auto;
-  overflow-wrap: anywhere;
-}
-.doubles label {
-  padding: 8px;
-}
-.doubles small {
-  display: block;
-}
-.doubles input {
-  flex-shrink: 0;
-}
-</style>

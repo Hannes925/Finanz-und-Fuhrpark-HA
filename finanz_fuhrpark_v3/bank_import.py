@@ -1,6 +1,6 @@
 """Bank transactions: named columns, one shared category catalog and opt-in repair."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date
 from itertools import chain, islice
 import hashlib, re, json
@@ -23,6 +23,7 @@ COLUMNS = {
     "payer": ("auftraggebername", "name auftraggeber"),
     "memo": ("interne notiz", "notiz"),
     "currency": ("währung", "currency"),
+    "details": (),  # Belegdaten next to a separate Verwendungszweck
 }
 # Several of these may occur together. The first alias found is used.
 RANKED = ("name", "note", "main")
@@ -40,6 +41,8 @@ def column(x):
 def detect(header, strict=False):
     fields = {}
     for key, aliases in COLUMNS.items():
+        if not aliases:
+            continue
         names = {column(n) for n in aliases}
         cols = [i for i, h in enumerate(header) if column(h) in names]
         if len(cols) > 1 and key in RANKED:
@@ -57,7 +60,23 @@ def detect(header, strict=False):
     if "amount" in fields:
         fields.pop("debit", None)
         fields.pop("credit", None)
+    return with_details(header, fields)
+
+
+def with_details(header, fields):
+    """Bank Austria leaves the purpose empty and fills Belegdaten instead."""
+    free = [i for i, h in enumerate(header) if column(h) == "belegdaten" and i not in fields.values()]
+    if "note" in fields and len(free) == 1:
+        fields["details"] = free[0]
     return fields
+
+
+def tidy(text):
+    """Bank Austria prints order receipts as a box of spaces and exclamation marks."""
+    if not re.search(r"[ \t]{2,}!?[ \t]*$", text, re.M) or "!" not in text:
+        return text
+    lines = (" ".join(re.sub(r"(?<!\S)!(?!\S)", " ", x).split()) for x in text.splitlines())
+    return "\n".join(x for x in lines if x and not re.fullmatch(r"[\w.]+:", x))
 
 
 def usable(fields):
@@ -163,7 +182,7 @@ def inspect_columns(db, s, table, offset, body):
     fields = detect(header) if offset else guess(header, data)
     reused = bool(profile) and all(header.count(h) == 1 for h in profile.values())
     if reused:
-        fields = {k: header.index(h) for k, h in profile.items()}
+        fields = with_details(header, {k: header.index(h) for k, h in profile.items()})
     example = next((r for r in data if any(map(is_day, r))), data[0] if data else [])
     bank = "Bank Austria" if BANK_AUSTRIA <= {column(h) for h in header} else ""
     return dict(header=header, headerRow=offset, fields=fields, reused=reused, bank=bank,
@@ -224,6 +243,30 @@ def import_key(day, amount, name):
     return hashlib.sha256(f"{day}|{amount}|{fold(name)}".encode()).hexdigest()[:32]
 
 
+def cell(row, fields, key):
+    j = fields.get(key)
+    return row[j] if j is not None and j < len(row) and row[j] is not None else ""
+
+
+def value_of(row, fields):
+    if "amount" in fields:
+        return cents(cell(row, fields, "amount"))
+    return abs(cents(cell(row, fields, "credit"))) - abs(cents(cell(row, fields, "debit")))
+
+
+def label_of(row, fields):
+    """Some banks leave the text empty and only fill in the details."""
+    text = [str(cell(row, fields, k)).strip() for k in ("name", "payee", "payer", "note", "details")]
+    return text[0] or fold_lines(next(filter(None, text), ""))
+
+
+def row_key(row, fields):
+    try:
+        return import_key(day(cell(row, fields, "date")), value_of(row, fields), label_of(row, fields))
+    except Exception:  # Reported with its line number by the import itself.
+        return ""
+
+
 def days_apart(a, b):
     return abs((date.fromisoformat(a) - date.fromisoformat(b)).days)
 
@@ -231,7 +274,12 @@ def days_apart(a, b):
 class Known:
     """Find repeated rows. Each stored entry explains one row of the file only."""
 
-    def __init__(self, transactions, account):
+    def __init__(self, transactions, account, expected=None):
+        """expected: how often each key occurs in the file, to continue the last import."""
+        self.start = self.end = ""
+        imported, loose = [], []
+        expected = Counter(expected)
+        self.loose = defaultdict(list) if expected else {}
         self.refs = defaultdict(set)
         self.keys = defaultdict(list)
         self.pairs = defaultdict(list)
@@ -247,6 +295,18 @@ class Known:
             else:
                 key = t.get("importKey") or import_key(t["date"], t["amount"], t["name"])
                 self.keys[key].append("" if pair else ref)
+                loose.append((key, t["amount"], t["date"], "" if pair else ref))
+                if t.get("importKey"):
+                    imported.append(t["date"])
+        if expected and loose:
+            days = imported or [x[2] for x in loose]
+            self.start, self.end = min(days), max(days)
+            # Entries without a twin in the file may appear there with another text.
+            for key, amount, date_, ref in loose:
+                if expected[key] > 0:
+                    expected[key] -= 1
+                else:
+                    self.loose[amount].append((date_, ref))
 
     def repeated(self, ref, signature, key):
         day, amount, _ = signature
@@ -262,6 +322,13 @@ class Known:
         if near:
             self.pairs[amount].remove(min(near, key=lambda d: days_apart(d, day)))
             return "pair"
+        if self.start and self.start <= day <= self.end:
+            near = [x for x in self.loose.get(amount, []) if days_apart(x[0], day) <= 3 and not (ref and x[1])]
+            if near:
+                self.loose[amount].remove(min(near, key=lambda x: days_apart(x[0], day)))
+                return "similar"
+            if day < self.end:
+                return "gap"
         return ""
 
 
@@ -319,7 +386,12 @@ def import_bank(db, s, header, table, body):
         if ref:
             ids[ref].append(t)
         by_data[(t["date"], t["amount"], t["name"])].append(t)
-    known = Known(transactions, account["id"])
+    start = body.get("headerRow", 1)
+    expected = {}
+    if body.get("resume") is True and not repair:
+        table = list(islice(table, 50001))
+        expected = Counter(filter(None, (row_key(row, fields) for row in table)))
+    known = Known(transactions, account["id"], expected)
     keep = body.get("keep", [])
     check(isinstance(keep, list) and all(type(i) is int for i in keep), "Auswahl prüfen.")
     keep = set(keep)
@@ -390,28 +462,19 @@ def import_bank(db, s, header, table, body):
     added = updated = skipped = transfers = unassigned = automatic = savings_open = 0
     ignored = []
     optional = {fields[k] for k in fields if k in
-                ("main", "sub", "payee", "payer", "memo", "currency", "debit", "credit")}
+                ("main", "sub", "payee", "payer", "memo", "currency", "debit", "credit", "details")}
     used = set()
     destinations = set()
-    start = body.get("headerRow", 1)
     for i, row in enumerate(table, start + 1):
         check(i <= 50000 + start, "Maximal 50.000 Zeilen.")
         if not any(x is not None and str(x).strip() for x in row):
             continue
 
         def raw(key):
-            j = fields.get(key)
-            return (
-                row[j] if j is not None and j < len(row) and row[j] is not None else ""
-            )
+            return cell(row, fields, key)
 
         def text(key):
             return str(raw(key)).strip()
-
-        def value_of_row():
-            if "amount" in fields:
-                return cents(raw("amount"))
-            return abs(cents(raw("credit"))) - abs(cents(raw("debit")))
 
         # Totals and notes around the bookings have no date.
         if not is_day(raw("date")) and not isinstance(raw("date"), (int, float)):
@@ -430,14 +493,16 @@ def import_bank(db, s, header, table, body):
             check(not ref.startswith("pair:"), "Ungültige Bankreferenz.")
             check(text("currency").upper() in ("", "EUR", "€"),
                   "Fremdwährung " + text("currency")[:10] + " wird nicht unterstützt.")
-            amount = value_of_row()
+            amount = value_of(row, fields)
             check(amount != 0, "Betrag fehlt oder ist 0.")
             check(text("name") or not repair, "Buchungstext fehlt.")
-            # Some banks leave the text empty and only fill in the details.
-            label = text("name") or fold_lines(text("payee") or text("payer") or text("note"))
+            label = label_of(row, fields)
             check(label, "Buchungstext fehlt.")
             signature = (day(raw("date")), amount, label)
-            note = str(raw("note"))
+            note = tidy(str(raw("note")))
+            details = tidy(str(raw("details")))
+            if details.strip() and fold(details) not in fold(note):
+                note += ("\n" if note.strip() else "") + details
             for field, title in (("payee", "Empfänger"), ("payer", "Auftraggeber"), ("memo", "Notiz")):
                 other = {"payee": amount > 0, "payer": amount < 0}.get(field)  # the own name
                 if not other and text(field) and fold(text(field)) not in fold(label + " " + note):
@@ -569,6 +634,7 @@ def import_bank(db, s, header, table, body):
         mapping=mapping, changes=auto.changes, first=first, unknown=list(auto.unknown.values()),
         ambiguous=uncertain,
         duplicates=duplicates,
+        lastImport=known.end,
         ignored=ignored,
         automatic=automatic,
         learned=learned.report() if learned else [],

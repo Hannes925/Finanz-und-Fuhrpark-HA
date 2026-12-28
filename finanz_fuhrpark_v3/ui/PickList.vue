@@ -19,10 +19,10 @@ const on = (e: Event) => (e.target as HTMLInputElement).checked;
   <div class="overlay" role="dialog" aria-modal="true" :aria-label="q.title">
     <div class="sheet">
       <h2>{{ q.title }}</h2>
-      <small
-        >Buchungen ohne Haken bleiben offen und sind beim nächsten Mal nicht
-        mehr vorausgewählt.</small
-      >
+      <small>{{
+        q.hint ||
+        'Buchungen ohne Haken bleiben offen und sind beim nächsten Mal nicht mehr vorausgewählt.'
+      }}</small>
       <div class="line">
         <button type="button" @click="set(all, true)">Alle</button>
         <button type="button" @click="set(all, false)">Keine</button>

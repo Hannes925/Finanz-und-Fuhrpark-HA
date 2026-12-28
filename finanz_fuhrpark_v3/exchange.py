@@ -110,6 +110,26 @@ def text_table(buf):
         check(False, "CSV-Datei ist beschädigt. Anführungszeichen prüfen.")
 
 
+def old_excel(buf, columns, lines):
+    """Excel 97-2003, the format Bank Austria exports."""
+    import xlrd
+    try:
+        book = xlrd.open_workbook(file_contents=buf, logfile=io.StringIO(), on_demand=True)
+        sheet = book.sheet_by_index(0)
+    except Exception:
+        check(False, "Excel-Datei konnte nicht gelesen werden. Bitte in Excel als .xlsx speichern.")
+    check(sheet.ncols <= columns and sheet.nrows <= lines, "Tabelle zu groß.")
+
+    def value(c):
+        if c.ctype == xlrd.XL_CELL_DATE:
+            return xlrd.xldate_as_datetime(c.value, book.datemode)
+        if c.ctype == xlrd.XL_CELL_NUMBER:
+            return int(c.value) if c.value == int(c.value) else c.value
+        return c.value if c.ctype == xlrd.XL_CELL_TEXT else None
+
+    return (tuple(map(value, sheet.row(r))) for r in range(sheet.nrows))
+
+
 def previewed(db, on, fn):
     """Run an import completely, then undo it for a preview."""
     if not on:
@@ -143,6 +163,8 @@ def load(db, s, k, b):
             "Tabelle zu groß.",
         )
         table = iter(wb.active.values)
+    elif buf.startswith(b"\xd0\xcf\x11\xe0"):
+        table = old_excel(buf, 1024 if k == "tx" else 100, 50000 + (offset or 100))
     else:
         table = text_table(buf)
     if k == "tx":

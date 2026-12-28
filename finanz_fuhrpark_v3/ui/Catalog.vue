@@ -177,7 +177,7 @@ function apply() {
       <input
         aria-label="Kategoriedatei"
         type="file"
-        accept=".xlsx,.csv"
+        accept=".xlsx,.xls,.csv"
         :disabled="busy"
         @change="
           preview = undefined;

@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.4.1
+# Finanz und Fuhrpark 3.5.0
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.4.1. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.5.0. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -73,15 +73,23 @@ Im Konto **Neue Buchungen importieren** öffnen. Die Kopfzeile wird automatisch 
 
 ### Export der Bank Austria
 
-Die App erkennt die Überschriften Buchungsdatum, Valutadatum, Buchungstext, Interne Notiz, Währung, Betrag und Belegdaten, auch in der längeren Form mit Auftraggeber, Empfänger und Zahlungsgrund. Die Belegnummer wird nicht als Bank-ID vorgeschlagen, weil nicht gesichert ist, dass sie eindeutig ist. Die Erkennung beruht auf öffentlich dokumentierten Beispielen. Vor dem ersten Import daher die vorgeschlagenen Spalten mit der Beispielzeile vergleichen.
+Die App erkennt die Überschriften Buchungsdatum, Valutadatum, Buchungstext, Interne Notiz, Währung, Betrag und Belegdaten, auch in der längeren Form mit Auftraggeber, Empfänger und Zahlungsgrund. Die Belegnummer wird nicht als Bank-ID vorgeschlagen, weil nicht gesichert ist, dass sie eindeutig ist. Die Datei kann direkt als .xls importiert werden. Ist der Verwendungszweck leer, übernimmt die App die Belegdaten.
 
 ### Zahlen und Datum
 
 „-1.200“ und „-1.200,00“ sind beide minus 1.200 Euro. Bei Litern und Literpreisen gilt der Punkt als Komma („1.599“ = 1,599). Bei Stückzahlen wird „1.500“ als nicht eindeutig abgelehnt. Als Datum gelten auch „10.12.26“, „10/12/2026“ (Tag zuerst) und Angaben mit Uhrzeit. Summen- und Hinweiszeilen ohne Datum werden ausgelassen und in der Vorschau genannt.
 
-### Dubletten
+### Folgeimporte und Dubletten
 
-Stimmen Datum, Betrag und Buchungstext mit einer vorhandenen Buchung überein, erscheint die Zeile vor dem Import unter **Mögliche Dubletten** und wird ausgelassen. Einzelne Zeilen lassen sich ankreuzen und trotzdem übernehmen. Mehrere gleiche Buchungen am selben Tag werden gezählt: Enthält die Datei eine mehr als der Bestand, wird genau eine ergänzt. Auch der passende Betrag einer vorhandenen Umbuchung im Abstand von höchstens drei Tagen wird angezeigt.
+Die App merkt sich je Konto, bis zu welchem Tag importiert wurde, und zeigt diesen Tag vor dem Import an. Der nächste Export darf sich beliebig überschneiden, die neueste Buchung kann oben oder unten stehen. Stimmen Datum, Betrag und Buchungstext mit einer vorhandenen Buchung überein, wird die Zeile ohne Rückfrage ausgelassen. Gleiche Buchungen am selben Tag werden gezählt: Enthält die Datei eine mehr als der Bestand, wird genau eine ergänzt. Alles nach dem letzten Import ist neu.
+
+Unklare Zeilen aus dem bereits importierten Zeitraum erscheinen als Liste und werden ohne Haken ausgelassen:
+
+- gleicher Betrag im Abstand von höchstens drei Tagen, aber anderer Text, zum Beispiel aus einer eigenen Tabelle
+- Betrag einer vorhandenen Umbuchung
+- Buchungen, die in diesem Zeitraum bisher fehlen
+
+Buchungen vor dem ersten importierten Tag gelten als Ergänzung und werden übernommen.
 
 ### Vorschläge und Regeln
 

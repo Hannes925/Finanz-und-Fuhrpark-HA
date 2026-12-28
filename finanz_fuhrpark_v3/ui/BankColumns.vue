@@ -21,6 +21,7 @@ const labels: Record<string, string> = {
   payee: 'Empfänger',
   payer: 'Auftraggeber',
   memo: 'Notiz',
+  details: 'Belegdaten',
   currency: 'Währung',
 };
 // Undefined lets the server find the header row.
@@ -31,8 +32,7 @@ function choose(row: number) {
   manual.value = row;
   refresh.value++;
 }
-const
-   fields = ref<Record<string, number>>({}),
+const fields = ref<Record<string, number>>({}),
   remember = ref(false);
 const source = ref<Row>(),
   issue = ref(''),
@@ -62,9 +62,13 @@ const problem = computed(() => {
   return '';
 });
 let task = 0;
-watch([() => props.file, () => props.target], () => (manual.value = undefined), {
-  flush: 'sync',
-});
+watch(
+  [() => props.file, () => props.target],
+  () => (manual.value = undefined),
+  {
+    flush: 'sync',
+  },
+);
 watch(
   [
     () => props.file,

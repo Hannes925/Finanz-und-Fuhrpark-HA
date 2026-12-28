@@ -10,7 +10,13 @@ export type PickRow = {
   off?: boolean;
 };
 export type PickGroup = { title: string; rows: PickRow[] };
-type Question = { title: string; action: string; groups: PickGroup[] };
+type Question = {
+  title: string;
+  /** Verb on the button, as in "3 zuordnen". */
+  action: string;
+  hint?: string;
+  groups: PickGroup[];
+};
 
 export const question = shallowRef<
   (Question & { answer: (ids: Set<string> | null) => void }) | null

@@ -1,3 +1,9 @@
+# 3.5.0
+
+- Folgeimporte setzen beim letzten Import fort: Vorhandene Buchungen werden ohne Rückfrage ausgelassen, nur neue übernommen. Die Reihenfolge in der Datei ist egal. Unklare Fälle erscheinen als Liste mit Haken.
+- Excel-Dateien im alten Format (.xls), wie Bank Austria sie exportiert, lassen sich direkt importieren.
+- Ist der Verwendungszweck im Export leer, kommen die Angaben aus den Belegdaten, ohne Rahmenzeichen. Empfänger und Zahlungsgrund daraus zählen beim Lernen mit.
+
 # 3.4.1
 
 - Finanzübersicht: Ein Klick oder Doppelklick auf eine Unterkategorie zeigt ihre Buchungen direkt darunter. Bisher standen sie erst am Ende der Liste, und ein Doppelklick schloss sie sofort wieder.

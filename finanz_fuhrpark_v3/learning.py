@@ -15,7 +15,7 @@ NEEDED = 3
 # Bought items differ every time, so the merchant says nothing about them.
 EXCLUDED = re.compile(r"amazon|amzn|pay\s?pal|\bpp[*.]", re.I)
 NOISE = set(
-    "pos um am uhr nr vom bis pk bankcard karte eur sagt danke at "
+    "pos echtzeit da zg ref um am uhr nr vom bis pk bankcard karte eur sagt danke at "
     "jänner januar februar feber märz april mai juni juli august september oktober november dezember".split()
 )
 # A text made of these words only does not name a merchant.
@@ -84,7 +84,11 @@ def words(text):
 
 def merchant(t):
     """Merchant and whether it is specific enough to act on."""
-    payee = re.search(r"^(?:Empfänger|Auftraggeber): (.+)$", t["note"], re.M)
+    payee = re.search(r"^(?:Empfänger|Auftraggeber|Zahlungsempf\.?): *(\S.*)$", t["note"], re.M)
+    reason = re.search(r"^Zahlungsgrund: *(\S.*)$", t["note"], re.M)
+    if reason and not set(words(t["name"])) - GENERIC:
+        # A standing order without a name. The reason tells rent from savings.
+        payee = [None, (payee[1] if payee else "") + " " + reason[1]]
     kept = words(t["name"] + " " + (payee[1] if payee else ""))
     named = bool(set(kept) - GENERIC)
     if not named:

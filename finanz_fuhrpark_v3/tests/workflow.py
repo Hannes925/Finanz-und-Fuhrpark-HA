@@ -124,18 +124,20 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         p.locator(".search input").fill("")
 
         # The follow-up export overlaps.
-        load(first + row("06.12.2026", "HOFER DANKT 0412 K1 05.12.", "-20,00") + row("07.12.2026", "Neu", "-1,00"))
+        load(first + row("06.12.2026", "HOFER DANKT 0412 K1 05.12.", "-20,00") + row("07.12.2026", "Neu", "-1,00")
+             + row("02.12.2026", "Vergessen", "-7,00"))
         click("Importieren")
-        p.get_by_role("dialog", name="Mögliche Dubletten").wait_for()
-        assert p.locator(".doubles label").count() == 5
+        p.get_by_role("dialog", name="Diese Buchungen auslassen?").wait_for()
+        sheet.get_by_text("Fehlt im bereits importierten Zeitraum (1)").wait_for()
+        sheet.get_by_text("Der letzte Import endete am 05.12.2026").wait_for()
+        assert "0 von 1" in sheet.inner_text()
         check("5-dubletten")
-        click("Weiter")
+        click("Keine übernehmen")
         p.get_by_role("button", name="Nicht zugeordnet (2)").wait_for()
         assert "2 neue Buchungen" in dialogs[-1] and "1 durch Regeln" in dialogs[-1]
         load(first)
         click("Importieren")
-        click("Weiter")
-        p.get_by_text("Keine neuen Buchungen in der Datei.").wait_for()
+        p.get_by_text("Keine neuen Buchungen in der Datei. Letzter Import bis 07.12.2026.").wait_for()
 
         # Later imports do not create categories. The one from the file is prefilled.
         p.get_by_text("Neue legt der Import nicht").wait_for()
@@ -314,9 +316,8 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         sheet.wait_for(state="detached")
         # Unticked entries do not come back after the next import, but on demand.
         click("Alle Buchungen")
-        load(cars(detail("14.11.2026", "BAECKER", "-1,00", "")))
+        load(cars(detail("11.12.2026", "BAECKER", "-1,00", "")))
         click("Importieren")
-        click("Weiter")
         p.get_by_text("BAECKER").first.wait_for()
         assert not sheet.count()
         click("Abgleich")

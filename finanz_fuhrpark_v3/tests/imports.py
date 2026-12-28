@@ -113,10 +113,54 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     look, r = bank(b, long)
     assert look["bank"] and r["added"] == 2 and "id" not in look["fields"]
     assert of(b)[0]["name"] == "ÜBERWEISUNG" and of(b)[0]["date"] == "2013-02-22"
-    assert of(b)[0]["note"] == "Rechnung 5\nEmpfänger: Müller GmbH"
+    assert of(b)[0]["note"] == "Rechnung 5\nx\nEmpfänger: Müller GmbH"
     _, r = bank(b, short.replace(";EUR;-3,20", ";USD;-3,20"), 400)
     assert "Zeile 4" in r["error"] and "USD" in r["error"] and len(of(b)) == 2
     print("PASS Bank Austria, long layout, encoding, currency")
+
+    # Excel 97 export with 17 columns. The purpose is empty, the receipt holds the details.
+    import xlwt
+    names = ("EZ;Buchungsdatum;Valutadatum;Buchungstext;Interne Notiz;Währung;Betrag;Belegdaten;Belegnummer;Auftraggebername;"
+             "Auftraggeberkonto;Auftraggeber BIC;Empfängername;Empfängerkonto;Empfänger BIC;Verwendungszweck;Referenz").split(";")
+    receipt = "SEPA-AUFTRAGSBESTÄTIGUNG\n          Belegnr.: 1.2\n\n Zahlungsempf.: Erika Muster          !\n          !\n    ID:     !\n Zahlungsgrund: MIETE      !\n"
+    def xls(lines):
+        book = xlwt.Workbook()
+        sheet = book.add_sheet("ExportXLS")
+        style = xlwt.easyxf(num_format_str="DD.MM.YYYY")
+        for x, n in enumerate(names):
+            sheet.write(0, x, n)
+        for y, (d, text, amount, details) in enumerate(lines, 1):
+            sheet.write(y, 1, d, style)
+            sheet.write(y, 2, d, style)
+            for x, v in ((3, text), (5, "EUR"), (6, amount), (7, details)):
+                sheet.write(y, x, v)
+        f = io.BytesIO()
+        book.save(f)
+        return f.getvalue()
+    e = account("Excel 97")
+    d_ = lambda n: date(2026, 11, n)
+    old = [(d_(3), "Laden            9.11", -5.5, ""), (d_(3), "Laden            9.11", -5.5, ""), (d_(2), "DA-NR.: 0000001 zG/ ", -750, receipt), (d_(1), "Anfang", 10, "")]
+    look, r = bank(e, xls(old), resume=True)
+    assert look["bank"] and r["added"] == 4 and not r["duplicates"]
+    rent = next(t for t in of(e) if t["amount"] == -75000)
+    assert rent["note"] == "SEPA-AUFTRAGSBESTÄTIGUNG\nBelegnr.: 1.2\nZahlungsempf.: Erika Muster\nZahlungsgrund: MIETE"
+    from learning import merchant
+    assert merchant(rent) == ("-erika muster miete", True)
+    # The next export continues, in both orders. A third equal one on the last day is new.
+    new = [(d_(5), "Neu", -1, ""), (d_(3), "Laden            9.11", -5.5, ""), (d_(3), "Spät", -2, "")] + old
+    for order in (new, new[::-1]):
+        r = bank(e, xls(order), resume=True, preview=True)[1]
+        assert r["added"] == 3 and r["skipped"] == 4 and r["lastImport"] == "2026-11-03", r
+        assert {x["reason"] for x in r["duplicates"]} == {"content"}
+    # Same day and amount with another text, and one that is missing in between.
+    odd = [(d_(2), "Dauerauftrag Miete", -750, ""), (d_(2), "Vergessen", -7, ""), (d_(4), "Neu", -7, "")]
+    r = bank(e, xls(odd), resume=True)[1]
+    assert r["added"] == 1 and [(x["row"], x["reason"]) for x in r["duplicates"]] == [(2, "similar"), (3, "gap")]
+    assert bank(e, xls(odd), resume=True, keep=[3])[1]["added"] == 1
+    # Older statements before the first import are complete.
+    assert bank(e, xls([(date(2025, 1, 1), "Alt", -1, "")]), resume=True)[1]["added"] == 1
+    assert "nicht gelesen" in api("import", 400, kind="tx", target=e["id"], file=pack(b"\xd0\xcf\x11\xe0kaputt"), inspect=True)["error"]
+    print("PASS Excel 97, continue after the last import")
 
     # No header, debit and credit columns, UTF-16, notes around the table.
     d = account("Andere")
