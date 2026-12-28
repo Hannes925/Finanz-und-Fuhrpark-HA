@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.6.2
+# Finanz und Fuhrpark 3.6.3
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.6.2. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.6.3. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -136,8 +136,9 @@ Unter **Fuhrpark → Bestellungen → Rechnung als PDF** eine oder mehrere Datei
 - Autodoc nennt keinen Hersteller. Er lässt sich ergänzen, sonst wird das Teil über die Artikelnummer geführt.
 - Ein Teil gilt als vorhanden, wenn Hersteller und Artikelnummer oder die OEM-Nummer übereinstimmen. Sonst wird es neu angelegt.
 - **Teile sind schon verbaut** ist bei Rechnungen vorausgewählt, die älter als drei Monate sind. Der Lagerbestand bleibt dann gleich. Das lässt sich später in der Bestellung ändern.
-- Bestellungen mit gleicher Bestell- oder Rechnungsnummer werden ausgelassen, auch wenn die Bestätigung die Nummer anders schreibt als die Rechnung. Haben Lieferant und Betrag schon eine Bestellung innerhalb von 30 Tagen, fragt die App nach.
-- **Doppelte Bestellungen suchen** listet bereits doppelt gespeicherte mit Haken auf. Beim Löschen wird der Lagerzugang zurückgenommen. Ist eine der beiden mit einer Zahlung verknüpft, bleibt diese. Haben beide eine eigene Zahlung, bleiben beide.
+- Bestellungen mit gleicher Bestell- oder Rechnungsnummer werden ausgelassen, auch wenn die Bestätigung die Nummer anders schreibt als die Rechnung. Gibt es eine Bestellung mit gleichem Betrag, zeigt die App sie zum Vergleichen und fragt vor dem Speichern nach.
+- **Doppelte Bestellungen suchen** listet bereits doppelt gespeicherte mit Haken auf. Beim Löschen wird der Lagerzugang zurückgenommen. Ist eine der beiden mit einer Zahlung verknüpft, bleibt diese. Haben beide eine eigene Zahlung, bleiben beide. Passt nur der Betrag, steht das dabei und der Haken fehlt.
+- **Gleicher Betrag** heißt: Warenwert oder Gesamtbetrag stimmen auf 5 Cent überein, und die Daten liegen höchstens 60 Tage auseinander. Lieferant und Nummer dürfen verschieden sein. Die App zeigt die Teile beider Bestellungen, die Entscheidung bleibt bei dir.
 
 ### Bestellungen aus Excel
 
@@ -146,6 +147,7 @@ Unter Fuhrpark → Bestellungen → Import und Vorlagen gibt es CSV und Excel. P
 - Für Lagerartikel die OEM-Nummer oder die Kombination aus Hersteller und Artikelnummer angeben. Die Prüfung berücksichtigt auch alternative OEM-Nummern. Fehlen die Angaben, nennt die Vorschau die betroffene Zeile. Der Lieferant dient nur zur Zuordnung der Bestellung. Für neue Artikel eine Bezeichnung eintragen. Der Mindestbestand beginnt bei 0.
 - Fahrzeugname genau wie im Fuhrpark eintragen oder für Lagerware leer lassen. Bisherige Fahrzeugzuordnungen bleiben bestehen. Für Mitbestellungen „Für wen“ ausfüllen und Fahrzeug leer lassen. Diese Positionen bleiben ausschließlich in der Bestellung.
 - Die Vorschau speichert noch nichts. Sie listet alle neuen Bestellungen mit Haken auf, abgewählte werden nicht übernommen. Vorhandene Bestellungen desselben Lieferanten mit gleicher Bestellnummer werden komplett übersprungen. Ab sieben Zeichen genügt die gleiche Nummer bei höchstens 60 Tagen Abstand, auch wenn der Lieferant anders heißt. Fehler führen zum Abbruch der gesamten Datei.
+- Neue Bestellungen, deren Betrag zu einer vorhandenen passt, stehen in einer eigenen Gruppe ohne Haken. Nur anhaken, wenn es wirklich eigene Bestellungen sind.
 - Ist der Haken **schon verbaut** gesetzt, bleibt der Lagerbestand bei Bestellungen, die älter als drei Monate sind, gleich. Alle anderen erhöhen ihn sofort um die importierten Mengen. Das lässt sich später in jeder Bestellung ändern.
 - Bestellungen ohne Datum werden ausgelassen und genannt. Das Datum in der Datei ergänzen und sie noch einmal importieren, die übrigen werden dabei übersprungen.
 - Enthält die Datei zu einer vorhandenen Bestellung mehr Positionen als gespeichert, nennt die Vorschau die Bestellnummer. Die fehlenden Positionen dort selbst ergänzen.

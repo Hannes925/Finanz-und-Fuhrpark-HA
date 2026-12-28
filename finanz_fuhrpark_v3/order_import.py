@@ -66,6 +66,36 @@ def near(a, b, days=30):
     return abs((date.fromisoformat(a) - date.fromisoformat(b)).days) <= days
 
 
+def same_amount(a, b):
+    """With or without shipping and discount, a few cents of rounding aside.
+
+    Tables often leave out the shipping that the invoice contains.
+    """
+    def amounts(o):
+        goods = worth(o) - o["shipping"] + o["discount"]
+        return {x for x in (goods, worth(o)) if x > 0}
+    return any(abs(x - y) <= 5 for x in amounts(a) for y in amounts(b))
+
+
+def similar(a, b):
+    """Maybe one order under two numbers: the invoice can be weeks after the order."""
+    return same_amount(a, b) and (not a["date"] or near(a["date"], b["date"], 60))
+
+
+def titles(o):
+    names = [x["name"] or x["number"] for x in o["items"]]
+    return ", ".join(names[:4]) + (f" und {len(names) - 4} weitere" if len(names) > 4 else "")
+
+
+def look_alike(o, orders):
+    """The stored order to compare with, or None."""
+    hits = [x for x in orders if similar(o, x)]
+    if not hits:
+        return None
+    x = min(hits, key=lambda x: abs((date.fromisoformat(x["date"]) - date.fromisoformat(o["date"])).days) if o["date"] else 0)
+    return dict(name=x["name"], number=x["invoice"], date=x["date"], amount=worth(x), parts=titles(x))
+
+
 def duplicate_orders(db, s, body):
     """List orders stored twice, and delete those ticked in `only`."""
     orders = sorted(rows(db, s, "orders"), key=lambda o: o["date"])
@@ -75,31 +105,48 @@ def duplicate_orders(db, s, body):
     orders.sort(key=lambda o: o["id"] not in paid)
     only = body.get("only", [])
     check(isinstance(only, list), "Auswahl prüfen.")
-    found, blocked, deleted, gone = [], 0, 0, set()
+    found, blocked, deleted, gone, kept = [], 0, 0, set(), set()
+
+    def listed(n, o, off, guess):
+        nonlocal deleted
+        keep = orders[n]
+        gone.add(o["id"])
+        kept.add(keep["id"])
+        stock = 0 if o["used"] else sum(x["qty"] for x in o["items"] if x["part"])
+        found.append(dict(id=o["id"], date=o["date"], name=o["name"], number=o["invoice"], amount=worth(o),
+                          positions=len(o["items"]), parts=titles(o), stock=stock, off=off, guess=guess,
+                          keep=keep["invoice"], keepDate=keep["date"], keepName=keep["name"],
+                          keepAmount=worth(keep), keepParts=titles(keep), paid=keep["id"] in paid))
+        if o["id"] in only:
+            remove(db, s, "orders", o)
+            deleted += 1
+            if not keep["reference"] and norm(o["invoice"]) != norm(keep["invoice"]):
+                orders[n] = put(db, s, "orders", dict(keep, reference=o["invoice"]), True)
+
     for n, keep in enumerate(orders):
         if keep["id"] in gone:
             continue
         for o in orders[n + 1:]:
             if o["id"] in gone or norm(o["name"]) != norm(keep["name"]) and not same_number(o, keep):
                 continue
-            total = worth(o) == worth(keep)
-            equal = total and contents(o["items"]) == contents(keep["items"])
+            equal = worth(o) == worth(keep) and contents(o["items"]) == contents(keep["items"])
             number = bool(order_codes(o) & order_codes(keep))
             if not number and not (equal and near(o["date"], keep["date"])):
                 continue
-            gone.add(o["id"])
             if o["id"] in paid:  # Both have a payment, so they are two purchases.
+                gone.add(o["id"])
                 blocked += 1
                 continue
-            stock = 0 if o["used"] else sum(x["qty"] for x in o["items"] if x["part"])
-            found.append(dict(id=o["id"], date=o["date"], number=o["invoice"], amount=worth(o),
-                              positions=len(o["items"]), stock=stock, off=not (number and total),
-                              keep=keep["invoice"], keepDate=keep["date"], paid=keep["id"] in paid))
-            if o["id"] in only:
-                remove(db, s, "orders", o)
-                deleted += 1
-                if not keep["reference"] and norm(o["invoice"]) != norm(keep["invoice"]):
-                    keep = put(db, s, "orders", dict(keep, reference=o["invoice"]), True)
+            listed(n, o, not (number and same_amount(o, keep)), False)
+    # What is left may share only the amount. The user decides, nothing is ticked.
+    orders = [o for o in orders if o["id"] not in gone]
+    orders.sort(key=lambda o: (o["id"] not in paid, o["id"] not in kept))
+    for n, keep in enumerate(orders):
+        if keep["id"] in gone:
+            continue
+        for o in orders[n + 1:]:
+            if o["id"] not in gone and o["id"] not in paid and similar(o, keep):
+                listed(n, o, True, True)
     return dict(rows=found, blocked=blocked, deleted=deleted)
 
 
@@ -162,8 +209,7 @@ def read_invoice(db, s, body):
     found["known"] = bool(known)
     found["knownNumber"] = known["invoice"] if known else ""
     found["knownTotal"] = worth(known) if known else 0
-    found["similar"] = next((o["invoice"] or o["date"] for o in same if found["total"] and found["date"]
-                             and near(o["date"], found["date"]) and worth(o) == found["total"]), "")
+    found["similar"] = look_alike(found, orders)
     return found
 
 
@@ -395,7 +441,12 @@ def import_orders(db, s, header, table, loose=False, used=False, reference="", o
         except (ValueError, TypeError, KeyError, InvalidOperation, OverflowError):
             check(False, f"Zeile {n}: Datum und Werte prüfen.")
     check(groups or ignored or undated or only is not None, "Keine Bestellpositionen gefunden.")
+    # Orders the file repeats by number are settled, so they are no candidates.
+    settled = {o["id"] for o in known.values() if o}
+    others = [o for o in orders if o["id"] not in settled]
     for order in groups.values():
+        for k in ("shipping", "discount"):
+            order.setdefault(k, 0)
         try:
             put(db, s, "orders", order)
         except HTTPException as e:
@@ -411,6 +462,7 @@ def import_orders(db, s, header, table, loose=False, used=False, reference="", o
                if n > len(known[k]["items"])],
         undated=list(undated.values()),
         orders=[dict(id="|".join(k), name=o["name"], invoice=o["invoice"], date=o["date"], used=o["used"],
-                     positions=len(o["items"]), amount=worth(dict(dict(shipping=0, discount=0), **o)))
+                     positions=len(o["items"]), amount=worth(o), parts=titles(o),
+                     similar=look_alike(o, others))
                 for k, o in groups.items()],
     )

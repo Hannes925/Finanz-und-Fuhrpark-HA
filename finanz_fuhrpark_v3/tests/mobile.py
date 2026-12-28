@@ -158,6 +158,16 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         click("Vorschau prüfen")
         click("1 übernehmen")
         p.locator(".row").get_by_text("Testhandel", exact=True).wait_for()
+        p.set_input_files("input[type=file]", dict(name="zwei.csv", mimeType="text/csv", buffer=(
+            "Datum;Bestellnummer;Lieferant;OEM-Nummer;Bezeichnung;Menge;Einzelpreis\n"
+            "2026-01-20;XYZ;Anderer Shop;Q777;Testteil;1;7,32\n2026-01-21;XYY;Anderer Shop;Q777;Testteil;1;9\n").encode()))
+        click("Vorschau prüfen")
+        p.get_by_text("Betrag wie bei einer vorhandenen Bestellung, bitte prüfen (1)").wait_for()
+        assert "Schon vorhanden: Testhandel · ABC · 01.01.2026 · € 7,32 · Testteil" in p.locator(".overlay").inner_text().replace("\u00a0", " ")
+        assert p.locator(".overlay").get_by_text("1 von 2 ausgewählt").count()
+        if os.environ.get("SHOTS"):
+            p.screenshot(path=os.environ["SHOTS"] + "/23-betrag.png")
+        click("Abbrechen")
         click("Ersatzteile")
         p.get_by_text("Q777 · Testteil", exact=True).wait_for()
         assert "Einkäufe" not in p.inner_text("body")

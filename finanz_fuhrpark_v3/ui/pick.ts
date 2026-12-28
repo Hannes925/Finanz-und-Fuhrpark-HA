@@ -6,6 +6,8 @@ export type PickRow = {
   name: string;
   amount: number;
   note?: string;
+  /** Show the whole note, not just two lines. */
+  long?: boolean;
   /** Unticked at first, because it was unticked last time. */
   off?: boolean;
 };

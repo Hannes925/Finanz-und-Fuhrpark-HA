@@ -3,6 +3,7 @@ import CategorySelection from './CategorySelection.vue';
 import BankColumns from './BankColumns.vue';
 import CategoryFields from './CategoryFields.vue';
 import {
+  lookAlike,
   catKey,
   activeCategories,
   euro,
@@ -213,28 +214,49 @@ function apply() {
       const chosen = await pick({
         title: 'Bestellungen übernehmen',
         action: 'übernehmen',
-        hint: summary(preview),
+        hint:
+          summary(preview) +
+          (preview.orders.some((x: Row) => x.similar)
+            ? '\n\nBestellungen mit gleichem Betrag sind nicht angehakt. Hak sie an, wenn es eigene Bestellungen sind.'
+            : ''),
         groups: grouped(
           preview.orders as Row[],
           (x) =>
-            x.used
-              ? 'Schon verbaut, Lagerbestand bleibt gleich'
-              : 'Lagerbestand wird erhöht',
+            x.similar
+              ? 'Betrag wie bei einer vorhandenen Bestellung, bitte prüfen'
+              : x.used
+                ? 'Schon verbaut, Lagerbestand bleibt gleich'
+                : 'Lagerbestand wird erhöht',
           (x) => ({
             id: x.id,
             date: x.date,
             name: x.name + ' ' + x.invoice,
             amount: x.amount,
+            off: !!x.similar,
+            long: !!x.similar,
             note:
-              x.positions + (x.positions === 1 ? ' Position' : ' Positionen'),
+              x.positions +
+              (x.positions === 1 ? ' Position' : ' Positionen') +
+              (x.similar
+                ? (x.used
+                    ? ' · schon verbaut'
+                    : ' · Lagerbestand wird erhöht') +
+                  '\nIn der Datei: ' +
+                  x.parts +
+                  '\nSchon vorhanden: ' +
+                  lookAlike(x.similar)
+                : ''),
           }),
         ),
       });
       if (!chosen?.size) return;
       const result = await call('import', { ...input, only: [...chosen] });
+      const left = preview.orders.length - chosen.size;
       await load(['parts', 'orders']);
-      if (result.undated.length) error.value = summary(result);
-      else message.value = summary(result);
+      const text =
+        summary(result) + (left ? '\n\nNicht ausgewählt: ' + left : '');
+      if (result.undated.length) error.value = text;
+      else message.value = text;
       return;
     }
     const input = {

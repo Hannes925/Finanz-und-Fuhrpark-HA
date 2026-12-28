@@ -44,7 +44,7 @@ const on = (e: Event) => (e.target as HTMLInputElement).checked;
             @change="set([r], on($event))"
           /><span class="text"
             ><b>{{ r.name }}</b
-            ><small
+            ><small :class="{ long: r.long }"
               >{{ date(r.date) }}{{ r.note ? ' · ' + r.note : '' }}</small
             ></span
           ><b class="amount">{{ euro(r.amount) }}</b></label
@@ -88,6 +88,10 @@ const on = (e: Event) => (e.target as HTMLInputElement).checked;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+.text small.long {
+  display: block;
+  white-space: pre-line;
 }
 .amount {
   white-space: nowrap;

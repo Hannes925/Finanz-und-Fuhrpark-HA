@@ -493,3 +493,9 @@ export function distance(car: string, year = '') {
   }
   return total;
 }
+
+/** A stored order in one line, to compare it with a new one. */
+export const lookAlike = (o: Row) =>
+  [o.name, o.number, date(o.date), euro(o.amount), o.parts]
+    .filter(Boolean)
+    .join(' · ');

@@ -134,7 +134,7 @@ def run_api():
         assert next(p for p in get("parts") if p["id"] == arm["id"])["stock"] == 2
         r["invoice"] = "D91-2"
         store(r)
-        assert read(pdf(*ORDER))["similar"] == "D91-2"
+        assert read(pdf(*ORDER))["similar"]["number"] == "D91-2"
 
         # The invoice writes the order number of the confirmation differently.
         late = INVOICE.replace("MID123", "MIDED91777").replace("TEST/22/09/1", "TEST/22/09/2")
@@ -247,7 +247,7 @@ def run_browser():
             p.get_by_label("PDF-Rechnungen").set_input_files([file("c.pdf", pdf(twin, ORDER[1])), file("d.pdf", pdf(twin.replace("X91-5", "X91-6"), ORDER[1]))])
             click("3 Teile übernehmen, 2 neu")
             sheet.get_by_text("d.pdf · 2 von 2").wait_for()
-            sheet.get_by_text("Achtung: Bestellung X91-5").wait_for()
+            sheet.get_by_text("hat denselben Betrag").wait_for()
             click("3 Teile übernehmen")
             sheet.wait_for(state="detached")
             expect(p.locator(".row")).to_have_count(4)

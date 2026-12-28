@@ -186,3 +186,49 @@ with TestClient(main.app, client=("127.0.0.1", 1)) as c:
     r = load(tpl("csv") + b"Anderer;90000001;01.03.2024;;Lagersatz;WERK;55500011;1;10\n")
     assert r["added"] == 1
     print("PASS order known from an invoice, units, installed parts, missing date, selection")
+
+    # Same amount under another number: shown for a look, never skipped or deleted unasked.
+    def store(name, invoice, day, price, **more):
+        return send("save", kind="orders", value=dict(
+            name=name, invoice=invoice, date=day, items=[dict(name="Welle " + invoice, qty=1, price=price)], **more))
+    def table(*rows):
+        head = "Lieferant;Bestellnummer;Datum;Bezeichnung;Hersteller;Artikelnummer;Menge;Einzelpreis\n"
+        return (head + "\n".join(rows) + "\n").encode()
+    first = store("Laden Eins", "RE-1", "2022-05-20", 43210, shipping=990)
+    r = load(table(
+        "Shop Zwei;70000001;01.05.2022;Welle;WERK;W1;2;216,06",  # goods, 2 cents off
+        "Shop Zwei;70000002;01.05.2022;Welle;WERK;W1;1;442,00",  # with shipping
+        "Shop Zwei;70000003;01.05.2022;Welle;WERK;W1;1;432,20",  # 10 cents off
+        "Shop Zwei;70000004;01.09.2022;Welle;WERK;W1;1;432,10",  # months later
+    ), True)
+    assert r["added"] == 4 and r["skipped"] == 0
+    assert [o["similar"] and o["similar"]["number"] for o in r["orders"]] == ["RE-1", "RE-1", None, None]
+    assert r["orders"][0]["similar"]["amount"] == 44200 and r["orders"][0]["similar"]["parts"] == "Welle RE-1"
+    # An order the file itself repeats by number is no candidate for its other orders.
+    r = load(table("Laden Eins;RE-1;20.05.2022;Welle;WERK;W1;1;432,10",
+                   "Laden Eins;RE-2;21.05.2022;Welle;WERK;W1;1;432,10"), True)
+    assert (r["added"], r["skipped"], r["orders"][0]["similar"]) == (1, 1, None)
+
+    second = store("Shop Zwei", "70000001", "2022-05-01", 43212)
+    store("Shop Zwei", "70000005", "2022-09-01", 43212)
+    guesses = lambda r: [(x["number"], x["keep"], x["off"], x["stock"]) for x in r["rows"] if x["guess"] and {x["number"], x["keep"]} & {"RE-1", "70000001"}]
+    r = send("order-duplicates")
+    assert guesses(r) == [("RE-1", "70000001", True, 0)] and r["deleted"] == 0, r["rows"]
+    # The paid one stays. With two payments they are two purchases.
+    send("unlock", pin="1234")
+    account = send("save", kind="accounts", value=dict(name="Konto", start="2020-01-01"))
+    category = send("save", kind="categories", value=dict(parent="Auto", name="Teile"))
+    def pay(o, amount):
+        t = send("save", kind="tx", value=dict(account=account["id"], date=o["date"], name="Zahlung", amount=-amount, category=category["id"]))
+        return send("save", kind="matches", value=dict(tx=t["id"], target=o["id"]))
+    pay(first, 44200)
+    assert guesses(send("order-duplicates")) == [("70000001", "RE-1", True, 0)]
+    link = pay(second, 43212)
+    assert not guesses(send("order-duplicates"))
+    send("delete", kind="matches", value=link)
+    assert send("order-duplicates", only=[second["id"]])["deleted"] == 1
+    # The deleted number is remembered, so the next import passes over it.
+    assert next(o for o in read()["orders"] if o["id"] == first["id"])["reference"] == "70000001"
+    r = load(table("Shop Zwei;70000001;01.05.2022;Welle;WERK;W1;2;216,06"), True)
+    assert (r["added"], r["skipped"]) == (0, 1)
+    print("PASS same amount is offered for a look")

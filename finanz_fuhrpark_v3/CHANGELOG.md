@@ -1,3 +1,7 @@
+# 3.6.3
+
+- Bestellungen mit gleichem Betrag, aber anderer Nummer schlägt die App zum Prüfen vor: beim Import aus Excel und PDF und unter „Doppelte Bestellungen suchen“. Verglichen wird mit und ohne Versand, auch bei anderem Lieferantennamen. Nichts davon ist vorausgewählt.
+
 # 3.6.2
 
 - Bestellungen aus Excel: Vor dem Übernehmen erscheint jede Bestellung mit Datum, Betrag und Haken. Teile aus Bestellungen, die älter als drei Monate sind, gelten auf Wunsch als schon verbaut und erhöhen den Lagerbestand nicht.

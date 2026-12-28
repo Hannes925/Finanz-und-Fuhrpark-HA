@@ -13,6 +13,7 @@ import {
   euro,
   date,
   fmt,
+  lookAlike,
   sum,
   today,
   type Row,
@@ -101,9 +102,9 @@ function submit() {
     if (
       o.similar &&
       !confirm(
-        'Bestellung ' +
-          o.similar +
-          ' hat denselben Lieferanten und Betrag. Trotzdem ein zweites Mal übernehmen?',
+        'Diese Bestellung hat denselben Betrag:\n\n' +
+          lookAlike(o.similar) +
+          '\n\nTrotzdem als eigene Bestellung übernehmen?',
       )
     )
       return;
@@ -151,23 +152,36 @@ function duplicates() {
       groups: grouped(
         p.rows as Row[],
         (x) =>
+          (x.guess ? 'Nur der Betrag passt, bitte prüfen. ' : '') +
           'Bleibt: ' +
-          x.keep +
+          (x.guess ? x.keepName + ' ' : '') +
+          (x.keep || 'ohne Bestellnummer') +
           ' vom ' +
           date(x.keepDate) +
           (x.paid ? ', mit Zahlung verknüpft' : ''),
         (x) => ({
           id: x.id,
           date: x.date,
-          name: x.number || 'Ohne Bestellnummer',
+          name:
+            (x.guess ? x.name + ' ' : '') + (x.number || 'Ohne Bestellnummer'),
           amount: x.amount,
           off: x.off,
+          long: x.guess,
           note:
             x.positions +
             ' Positionen · ' +
             (x.stock
               ? 'Lagerbestand sinkt um ' + fmt(x.stock)
-              : 'Lagerbestand bleibt gleich'),
+              : 'Lagerbestand bleibt gleich') +
+            (x.guess
+              ? '\nHier: ' +
+                x.parts +
+                '\nBleibt: ' +
+                x.keepParts +
+                ' (' +
+                euro(x.keepAmount) +
+                ')'
+              : ''),
         }),
       ),
     });
@@ -233,8 +247,8 @@ onBack(() => {
         genau mit dem PDF vergleichen.
       </p>
       <p v-if="d.similar">
-        Achtung: Bestellung {{ d.similar }} hat denselben Lieferanten und
-        Betrag. Vielleicht ist sie schon erfasst.
+        Bitte prüfen: Eine vorhandene Bestellung hat denselben Betrag.
+        {{ lookAlike(d.similar) }}. Ist es dieselbe, wähle „Auslassen“.
       </p>
       <div class="grid">
         <label>Lieferant<input v-model="d.name" required /></label>
