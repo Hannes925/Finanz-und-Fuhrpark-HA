@@ -181,7 +181,11 @@ export function recommendation(id: string) {
         ' · ' +
         euro(a.price) +
         ' am ' +
-        date(a.date)
+        date(a.date) +
+        ((find('parts', id)?.alternatives?.length || 0) > 1 &&
+        (a.maker || a.number)
+          ? ' · ' + [a.maker, a.number].filter(Boolean).join(' ')
+          : '')
     : 'Kein Einkaufspreis bekannt';
 }
 export function freightFor(name: string) {

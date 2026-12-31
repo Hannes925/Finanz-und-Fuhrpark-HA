@@ -2,6 +2,16 @@
 import CategoryFields from './CategoryFields.vue';
 import { byCategory, completeCategories, activeCategories } from './model';
 import Maker from './Maker.vue';
+import LinkOrders from './LinkOrders.vue';
+import MergeParts from './MergeParts.vue';
+import {
+  serviceKinds,
+  serviceKind,
+  guessKind,
+  partMatches,
+  choices,
+  choiceText,
+} from './parts';
 import TransferLink from './TransferLink.vue';
 import { onBack } from './back';
 import { computed, ref } from 'vue';
@@ -32,7 +42,6 @@ import {
   name,
   km,
   cost,
-  variantText,
   transferPartners,
   call,
   load,
@@ -100,6 +109,7 @@ const fields: Record<string, string[]> = {
     'minimum|Mindestbestand|num',
     'unit|Einheit',
     'price|Stückpreis|money',
+    'service|Serviceteil|part-kind',
   ],
   orders: [
     'name|Lieferant|supplier',
@@ -328,6 +338,16 @@ function chooseVariant(x: Row, e: Event) {
   }
   s.selectedIndex = 0;
 }
+/** The filter that went into the car, out of several that fit. */
+function chooseInstalled(x: Row, e: Event) {
+  const a = choices(find('parts', x.part))[
+    (e.target as HTMLSelectElement).selectedIndex - 1
+  ];
+  x.maker = a?.maker || '';
+  x.number = a?.number || '';
+}
+const isInstalled = (x: Row, a: Row) =>
+  x.maker === a.maker && x.number === a.number;
 const keys = new WeakMap<object, number>();
 let idx = 0;
 function keyFor(x: Row) {
@@ -339,32 +359,25 @@ const end = ref(today()),
   filter = ref(''),
   assigned = ref(false);
 const quick = computed(() =>
-  records.parts.filter(
-    (p) =>
-      p.cars.includes(d.car) &&
-      /^(ölfilter|luftfilter|innenraumfilter|dieselfilter|ölablassschraube|motoröl)$/i.test(
-        p.name,
-      ),
-  ),
+  records.parts.filter((p) => p.cars.includes(d.car) && serviceKind(p)),
 );
 const stock = computed(() =>
   records.parts.filter(
     (p) =>
       (!assigned.value || p.cars.includes(d.car)) &&
-      [p.oem, p.name, variantText(p), p.aliases]
-        .join(' ')
-        .toLowerCase()
-        .includes(filter.value.toLowerCase()),
+      partMatches(p, filter.value),
   ),
 );
 function line(id = '') {
   const part = find('parts', id);
+  const only =
+    k === 'service' && choices(part).length === 1 && choices(part)[0];
   d.items.push({
     part: id,
     car: '',
     name: '',
-    maker: '',
-    number: '',
+    maker: (only && only.maker) || '',
+    number: (only && only.number) || '',
     friend: '',
     qty: 1,
     price: price(
@@ -604,6 +617,17 @@ function calc() {
                   {{ title(t, x) }}
                 </option>
               </select>
+              <select v-else-if="t === 'part-kind'" v-model="d[n]">
+                <option value="">
+                  Automatisch ({{
+                    serviceKinds[guessKind(d.name)] || 'kein Serviceteil'
+                  }})
+                </option>
+                <option v-for="(l, s) in serviceKinds" :key="s" :value="s">
+                  {{ l }}
+                </option>
+                <option value="none">Kein Serviceteil</option>
+              </select>
               <select v-else-if="t === 'type'" v-model="d[n]">
                 <option
                   v-for="s in ['Wartung', 'Service', 'Reparatur', 'Pickerl']"
@@ -696,12 +720,35 @@ function calc() {
               <Maker :names="makers" v-model="a.maker" /><label
                 >Zubehörnummer<input v-model="a.number"
               /></label>
+              <label class="wide"
+                >Hinweis<input
+                  v-model="a.note"
+                  maxlength="200"
+                  placeholder="z. B. Aktivkohle, bessere Filterleistung"
+              /></label>
             </div>
             <button type="button" @click="d.alternatives.splice(i, 1)">
               Alternative entfernen
             </button>
           </div>
           <template v-if="item">
+            <MergeParts
+              v-if="!d.screws.length"
+              :part="item"
+              :clean="() => original === JSON.stringify(d)"
+              @merged="
+                message = $event;
+                emit('close');
+              "
+            />
+            <LinkOrders
+              :part="item"
+              :clean="() => original === JSON.stringify(d)"
+              @linked="
+                message = $event;
+                emit('close');
+              "
+            />
             <strong class="best-price">{{ recommendation(d.id) }}</strong>
             <div class="line">
               <h3>Einkäufe ({{ purchases.length }})</h3>
@@ -823,7 +870,7 @@ function calc() {
                 >
                   <option>Auswählen</option>
                   <option v-for="a in find('parts', x.part)?.alternatives">
-                    {{ a.maker }} {{ a.number }}
+                    {{ choiceText(a) }}
                   </option>
                 </select></label
               >
@@ -831,6 +878,29 @@ function calc() {
                 <Maker :names="makers" v-model="x.maker" />
                 <label>Zubehörnummer<input v-model="x.number" /></label></div
             ></template>
+            <label
+              v-else-if="
+                choices(find('parts', x.part)).length > 1 || x.maker || x.number
+              "
+              >Verbaut<select @change="chooseInstalled(x, $event)">
+                <option>
+                  {{
+                    (x.maker || x.number) &&
+                    !choices(find('parts', x.part)).some((a) =>
+                      isInstalled(x, a),
+                    )
+                      ? choiceText(x)
+                      : 'Nicht angegeben'
+                  }}
+                </option>
+                <option
+                  v-for="a in choices(find('parts', x.part))"
+                  :selected="isInstalled(x, a)"
+                >
+                  {{ choiceText(a) }}
+                </option>
+              </select></label
+            >
             <div class="grid">
               <label
                 >Menge<input

@@ -82,7 +82,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         p.get_by_label("App-Passwort",exact=True).fill("sample-password")
         click("Öffnen")
         p.locator(".vehicle-picker button").filter(has_text="Werkstatt Test").click()
-        p.locator(".vehicle summary").click()
+        p.locator(".vehicle-data summary").click()
         for val in list(data.values())[1:]:
             assert val in p.locator(".vehicle-data").inner_text()
         check()

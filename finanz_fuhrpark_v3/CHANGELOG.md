@@ -1,3 +1,12 @@
+# 3.7.0
+
+- Fahrzeugübersicht: „Verbaute Filter“ zeigt Öl-, Luft-, Innenraum- und Kraftstofffilter mit Hersteller und Nummer, Einbaudatum und gefahrenen Kilometern. Grundlage sind Wartungen und Bestellungen, die als schon verbaut gespeichert sind.
+- Ersatzteile: Suche nach Hersteller und Herstellernummer, Auswahl „Nur Serviceteile“ oder einer Art wie Ölfilter. Leerzeichen und Bindestriche in Nummern spielen keine Rolle.
+- Serviceteile erkennt die App an der Bezeichnung. Im Ersatzteil lässt sich die Art ändern.
+- Zwei Artikel lassen sich zusammenlegen, samt Bestellungen, Wartungen, Fahrzeugen und Lagerbestand. Einzelne vorhandene Einkäufe lassen sich mit einem Artikel verknüpfen.
+- Austauschbare Teile stehen als Alternativen in einem Artikel. Jede Alternative hat Hersteller, Nummer und einen Hinweis, etwa zur Filterleistung. Bei der Wartung wird gewählt, welche verbaut wurde.
+- Nummern mit Schrägstrich aus PDF-Rechnungen werden beim nächsten Import wiedererkannt.
+
 # 3.6.3
 
 - Bestellungen mit gleichem Betrag, aber anderer Nummer schlägt die App zum Prüfen vor: beim Import aus Excel und PDF und unter „Doppelte Bestellungen suchen“. Verglichen wird mit und ohne Versand, auch bei anderem Lieferantennamen. Nichts davon ist vorausgewählt.

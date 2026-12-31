@@ -30,7 +30,6 @@ import {
   cost,
   title,
   name,
-  variantText,
   amount,
   paired,
   sum,
@@ -45,6 +44,16 @@ import {
 } from './model';
 import Editor from './Editor.vue';
 import { grouped, pick, type PickRow } from './pick';
+import {
+  serviceKinds,
+  serviceKind,
+  isKind,
+  hasSource,
+  partMatches,
+  partMakers,
+  partsPreset,
+  choicesLine,
+} from './parts';
 import Importer from './Importer.vue';
 import InvoiceImport from './InvoiceImport.vue';
 const props = defineProps<{ kind: string; accountId?: string }>();
@@ -183,6 +192,42 @@ const editor = ref(''),
   limit = ref(50),
   extra = ref(false),
   newCat = ref('');
+const maker = ref(''),
+  partNumber = ref(''),
+  service = ref('');
+if (k === 'parts' && partsPreset.value) {
+  service.value = partsPreset.value.kind;
+  assigned.value = partsPreset.value.car;
+  partsPreset.value = undefined;
+}
+const kindCounts = computed(() => {
+  const counts: Record<string, number> = { all: 0 };
+  if (k === 'parts')
+    for (const p of records.parts) {
+      const s = serviceKind(p);
+      if (s) {
+        counts.all++;
+        counts[s] = (counts[s] || 0) + 1;
+      }
+    }
+  return counts;
+});
+const narrowed = computed(
+  () =>
+    k === 'parts' &&
+    !!(
+      maker.value ||
+      partNumber.value ||
+      service.value ||
+      supplier.value ||
+      query.value ||
+      assigned.value
+    ),
+);
+function showAll() {
+  reset();
+  supplier.value = maker.value = partNumber.value = service.value = '';
+}
 function edit(x?: Row, kind = k) {
   item.value = x;
   editor.value = kind;
@@ -237,6 +282,12 @@ const list = computed(() =>
         return false;
       if (k === 'parts' && assigned.value && !x.cars.includes(selected.value))
         return false;
+      if (k === 'parts')
+        return (
+          isKind(x, service.value) &&
+          hasSource(x, maker.value, partNumber.value) &&
+          partMatches(x, query.value)
+        );
       if (
         (from.value && x.date < from.value) ||
         (to.value && x.date > to.value)
@@ -249,10 +300,6 @@ const list = computed(() =>
         !x.category ? x.importSub : '',
         x.invoice,
         x.reference,
-        x.oem,
-        x.aliases,
-        x.info,
-        variantText(x),
         k === 'orders'
           ? x.items
               .map((a: Row) =>
@@ -352,7 +399,10 @@ function info(x: Row) {
         .filter(Boolean)
         .join(' · ');
     case 'parts':
-      return [x.cars.map((id: string) => name('cars', id)).join(', ')]
+      return [
+        serviceKinds[serviceKind(x)],
+        x.cars.map((id: string) => name('cars', id)).join(', '),
+      ]
         .filter(Boolean)
         .join(' · ');
     case 'plates':
@@ -490,6 +540,33 @@ function bulk() {
       </option>
     </select></label
   >
+  <div v-if="k === 'parts'" class="grid">
+    <label
+      >Hersteller<input
+        v-model="maker"
+        type="search"
+        list="part-makers"
+        placeholder="Alle Hersteller"
+    /></label>
+    <datalist id="part-makers">
+      <option v-for="m in partMakers" :key="m" :value="m" />
+    </datalist>
+    <label
+      >Herstellernummer<input
+        v-model="partNumber"
+        type="search"
+        placeholder="z. B. CUK 26010"
+    /></label>
+    <label class="wide"
+      >Teileart<select v-model="service">
+        <option value="">Alle Teile</option>
+        <option value="all">Nur Serviceteile ({{ kindCounts.all }})</option>
+        <option v-for="(l, s) in serviceKinds" :key="s" :value="s">
+          {{ l }} ({{ kindCounts[s] || 0 }})
+        </option>
+      </select></label
+    >
+  </div>
   <div class="search">
     <Search /><input placeholder="Suchen …" v-model="query" /><button
       v-if="query"
@@ -502,6 +579,7 @@ function bulk() {
     ><input v-model="assigned" type="checkbox" />Nur dem Fahrzeug zugeordnete
     Teile</label
   >
+  <button v-if="narrowed" @click="showAll">Filter zurücksetzen</button>
   <div v-if="extra" class="grid card">
     <label v-if="!accountId"
       >Konto<select v-model="account">
@@ -605,6 +683,9 @@ function bulk() {
           ><small v-if="queue && (x.importMain || x.importSub)"
             >Datei · {{ x.importMain || '–' }} / {{ x.importSub || '–' }}</small
           ><small v-if="queue && x.note">{{ x.note }}</small
+          ><small v-if="k === 'parts' && choicesLine(x)">{{
+            choicesLine(x)
+          }}</small
           ><small v-if="k === 'parts'" class="best-price">{{
             recommendation(x.id)
           }}</small></span

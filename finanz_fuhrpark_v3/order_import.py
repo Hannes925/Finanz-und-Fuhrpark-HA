@@ -172,7 +172,8 @@ class PartIndex:
             if code(a["maker"]) and code(a["number"]):
                 self.numbers[code(a["maker"] + " " + a["number"])].add(p["id"])
                 self.bare[code(a["number"])].add(p["id"])
-        for variant in re.split(r"[,;|/\n]", p["variants"]):
+        # A slash separates numbers or belongs to one, as in "W 712/95".
+        for variant in {*re.split(r"[,;|/\n]", p["variants"]), *re.split(r"[,;|\n]", p["variants"])}:
             if code(variant):
                 self.numbers[code(variant)].add(p["id"])
                 self.bare[code(variant)].add(p["id"])

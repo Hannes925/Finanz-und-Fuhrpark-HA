@@ -13,7 +13,7 @@ SCHEMA = {
     "plates": "name",
     "fuel": "car:@cars date:d km:n litres:n trip:n rate:n full:b note",
     "service": "car:@cars date:d km:n name type cost:c note next:d nextKm:n items:lines",
-    "parts": "name oem info price:c aliases variants alternatives:choices cars:*cars screws:*parts stock:n minimum:n unit",
+    "parts": "name oem info price:c aliases variants alternatives:choices cars:*cars screws:*parts stock:n minimum:n unit service",
     "freight": "name shipping:c",
     "orders": "name date:d invoice reference shipping:c discount:c used:b items:lines",
     "accounts": "name start:d opening:c savings catalog:b bankColumns",
@@ -111,9 +111,11 @@ def normalize(db, k, value, id):
                 check(isinstance(v, list) and len(v) <= 500)
                 choices = []
                 for item in v:
-                    check(isinstance(item, dict) and set(item) <= {"maker", "number"})
-                    pair = fields(item, {"maker": "s", "number": "s"})
-                    if any(pair.values()) and pair not in choices:
+                    check(isinstance(item, dict) and set(item) <= {"maker", "number", "note"})
+                    pair = fields(item, {"maker": "s", "number": "s", "note": "s"})
+                    if not pair["note"]:
+                        del pair["note"]
+                    if (pair["maker"] or pair["number"]) and pair not in choices:
                         choices.append(pair)
                 v = choices
             elif t == "lines":

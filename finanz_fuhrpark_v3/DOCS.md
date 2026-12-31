@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.6.3
+# Finanz und Fuhrpark 3.7.0
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.6.3. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.7.0. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -48,6 +48,20 @@ Beim Anlegen und Bearbeiten einer Bestellung den Lieferanten auswählen oder **+
 Ein Ersatzteil antippen, um Alternativen und bisherige Einkäufe zu sehen. Für jede Alternative einen Hersteller wählen oder über „+ Neuer Hersteller“ anlegen und die Zubehörnummer als Freitext eingeben. Die Auswahl entsteht aus den gespeicherten Alternativen und Bestellpositionen. Alte Sammeltexte bleiben als „Bisherige Angaben“ erhalten.
 
 Eine Bestellung antippen, um die Positionen zu öffnen. Bei einem Lagerartikel lässt sich eine gespeicherte Alternative übernehmen. Die Angaben pro Bestellung bleiben unabhängig von späteren Änderungen am Artikel. Die Ersatzteilvorlage enthält die zusätzliche Spalte Hersteller.
+
+### Suchen und Serviceteile
+
+Unter **Ersatzteile** nach Hersteller, Herstellernummer und Teileart filtern. Das Feld Herstellernummer findet auch OEM-Nummern, Leerzeichen und Bindestriche sind egal. **Nur Serviceteile** zeigt Filter, Motoröl, Ölablassschrauben, Kerzen, Scheibenwischer, Bremsflüssigkeit und Kühlmittel. Die App erkennt sie an der Bezeichnung. Im Ersatzteil lässt sich unter **Serviceteil** eine andere Art oder „Kein Serviceteil“ wählen.
+
+### Austauschbare Teile zusammenlegen
+
+Passen zwei Innenraumfilter verschiedener Hersteller, gehören beide als Alternativen in einen Artikel. Jede hat Hersteller, Nummer und einen **Hinweis**, zum Beispiel „bessere Filterleistung“. Sind es schon zwei Artikel, einen öffnen und **Mit anderem Artikel zusammenlegen** wählen. Nummern, Einkäufe, Wartungen, Fahrzeuge und Lagerbestand gehen auf diesen Artikel über, der andere wird entfernt. Das lässt sich nicht rückgängig machen. Der Lagerbestand gilt für alle Alternativen gemeinsam.
+
+Gehören nur einzelne Einkäufe zu einem Artikel, dort **Vorhandene Bestellungen verknüpfen** wählen. Vorgeschlagen werden Positionen mit einer Nummer dieses Artikels, die Suche findet auch andere. Der Lagerbestand wandert vom bisherigen Artikel mit. Eine neue Nummer wird als Alternative ergänzt.
+
+### Verbaute Filter
+
+Die Fahrzeugübersicht zeigt je Fahrzeug Öl-, Luft-, Innenraum- und Kraftstofffilter. Maßgeblich ist die jüngste Wartung mit dem Filter als Position. Dort unter **Verbaut** die eingebaute Alternative wählen. Für ältere Einkäufe zählt eine Bestellung, die als „schon verbaut“ gespeichert ist, wenn das Fahrzeug in der Position oder im Ersatzteil angehakt ist. Ist ein Filter nur zugeordnet, steht das dabei.
 
 ## Kategorien verwalten und importieren
 

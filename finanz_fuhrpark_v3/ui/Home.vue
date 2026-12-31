@@ -30,6 +30,7 @@ import {
   find,
   distance,
 } from './model';
+import { filters, installedFilters, partsPreset } from './parts';
 import Shop from './Shop.vue';
 import Editor from './Editor.vue';
 const emit = defineEmits<{ openAccount: [id: string] }>();
@@ -50,6 +51,26 @@ onBack(() => {
   return false;
 });
 const editingCar = ref<Row>();
+function showParts(car: string, kind: string) {
+  selected.value = car;
+  partsPreset.value = { kind, car: true };
+  section.value = 'parts';
+}
+const installed = computed(
+  () => new Map(cars.value.map((c) => [c.id, installedFilters(c.id)])),
+);
+function since(f: { source: string; date: string; km: number }, c: Row) {
+  if (f.source === 'fits') return 'Zugeordnet, Einbau noch nicht erfasst';
+  if (f.source === 'order')
+    return 'Verbaut laut Bestellung vom ' + date(f.date);
+  const driven = f.km ? km(c) - f.km : 0;
+  return (
+    'Eingebaut am ' +
+    date(f.date) +
+    (f.km ? ' bei ' + fmt(f.km) + ' km' : '') +
+    (driven > 0 ? ' · seither ' + fmt(driven) + ' km' : '')
+  );
+}
 const edit = ref(''),
   year = ref(''),
   show = ref('running');
@@ -367,6 +388,28 @@ function expense(c: Row) {
           <Wrench />Wartung
         </button>
       </div>
+      <details class="card filters" :open="!!selected">
+        <summary>Verbaute Filter</summary>
+        <div class="list">
+          <button
+            v-for="f in installed.get(c.id)"
+            :key="f.kind"
+            class="row"
+            @click="showParts(c.id, f.kind)"
+          >
+            <span
+              ><small>{{ filters[f.kind] }}</small
+              ><strong v-if="f.source">{{ f.title }}</strong
+              ><small>{{
+                f.source ? since(f, c) : 'Noch nicht erfasst'
+              }}</small></span
+            ><ChevronRight />
+          </button>
+        </div>
+        <button @click="showParts(c.id, 'all')">
+          Serviceteile für dieses Fahrzeug <ChevronRight />
+        </button>
+      </details>
       <div class="line">
         <h3>Letzte Arbeiten</h3>
         <button
@@ -406,3 +449,18 @@ function expense(c: Row) {
     "
   />
 </template>
+<style scoped>
+.filters {
+  padding: 8px 18px;
+}
+.filters .list {
+  margin: 4px 0 12px;
+}
+.filters .row {
+  padding: 10px 14px;
+}
+.filters > button {
+  width: 100%;
+  margin-bottom: 10px;
+}
+</style>
