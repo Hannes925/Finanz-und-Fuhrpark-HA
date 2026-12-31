@@ -1,5 +1,5 @@
 """Service parts, search, combining interchangeable parts, filters per car. All data is invented."""
-import base64, json, os, socket, subprocess, sys, tempfile, time, urllib.error, urllib.request
+import base64, io, json, os, socket, subprocess, sys, tempfile, time, urllib.error, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,6 +97,56 @@ def check_api():
     assert part(y)["stock"] == 0
     print("PASS combining parts keeps orders, services, stock, sets, numbers")
     return car, other, a
+
+
+SCREWS = [
+    ["SET", "Inhalt", "Schraube", "Abmessung", "VW nummer"],
+    ["MUSTERWERK 70001 01", 2, "Sechskantschraube ", "\tM12X1.50X80", "N\u00a0\u00a0100 200 01"],
+    ["musterwerk 70001 01", 4, "Sechskantmutter,selbstsichernd", "M10", "\tN 100 300 02"],
+    ["Musterwrk 70002 01", None, "Sechskantschraube", "M12X1,5X80", "N100400\nN100500"],
+    ["ANDERER BAU 7000201", 1, "Scheibe", None, None],
+    [None] * 5,
+]
+
+
+def sheet(rows):
+    from openpyxl import Workbook
+    book, f = Workbook(), io.BytesIO()
+    for r in rows:
+        book.active.append(r)
+    book.save(f)
+    return base64.b64encode(f.getvalue()).decode()
+
+
+def check_screws():
+    known = save("parts", name="Reparatursatz", alternatives=[alt("Musterwerk", "7000101")], stock=2, unit="Stk.")
+    before = get("parts")
+    load = lambda rows, status=200, **more: api("import", status, kind="parts", file=sheet(rows), **more)
+    r = load(SCREWS, preview=True)
+    assert get("parts") == before
+    assert [(x["name"], x["part"], x["entries"], x["pieces"], x["open"]) for x in r["sets"]] == [
+        ("Musterwerk 70001 01", "Reparatursatz", 2, 6, 0), ("Musterwerk 70002 01", "", 1, 0, 1), ("ANDERER BAU 7000201", "", 1, 1, 0)], r["sets"]
+    r = load(SCREWS, only=[x["id"] for x in r["sets"][:2]])
+    assert (r["created"], r["updated"]) == (1, 1)
+    p = part(known)
+    assert p["stock"] == 2 and p["contents"] == [
+        dict(name="Sechskantschraube", size="M12x1,5x80", oem="N 100 200 01", qty=2),
+        dict(name="Sechskantmutter, selbstsichernd", size="M10", oem="N 100 300 02", qty=4)], p["contents"]
+    new = next(x for x in get("parts") if x["name"] == "Schraubensatz" and x["contents"])
+    assert new["alternatives"] == [alt("Musterwerk", "70002 01")] and new["contents"][0]["oem"] == "N100400 / N100500"
+    # A second import completes quantities and adds rows, nothing twice.
+    r = load([SCREWS[0], ["Musterwerk 70002 01", 3, "Sechskantschraube", "M12x1,5x80", "N 100400 / N 100500"], *SCREWS[1:3]])
+    assert (r["created"], r["updated"]) == (0, 1) and [x["qty"] for x in part(new)["contents"]] == [3]
+    assert "Zeile 2" in load([SCREWS[0], ["Musterwerk", 1, "Mutter", "M8", ""]], 400)["error"]
+    assert "Stückzahl" in load([SCREWS[0], ["Musterwerk 5", "viele", "Mutter", "M8", ""]], 400)["error"]
+    # Two articles with this number: the user has to decide.
+    twin = save("parts", name="Satz", alternatives=[alt("Musterwerk", "70001-01")], contents=[dict(name="Scheibe", size="", oem="", qty=1)])
+    r = load(SCREWS[:3])
+    assert r["unclear"] == ["Musterwerk 70001 01"] and not r["sets"]
+    api("merge-parts", value=ref(known), items=[ref(twin)])
+    assert len(part(known)["contents"]) == 3
+    print("PASS screw sets: spelling, sizes, known articles, repeated import")
+    load(SCREWS)
 
 
 def check_browser(car, other, cabin):
@@ -202,6 +252,61 @@ def check_browser(car, other, cabin):
     print("PASS filters per car, search, service parts, combining in the browser")
 
 
+def check_screw_browser():
+    from playwright.sync_api import expect, sync_playwright
+    shots = os.environ.get("SHOTS")
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(executable_path=os.environ.get("CHROMIUM") or None, args=["--no-sandbox"])
+        p = b.new_page(viewport=dict(width=390, height=844))
+        p.set_default_timeout(6500)
+        errors = []
+        p.on("pageerror", lambda e: errors.append(str(e)))
+        click = lambda t: p.get_by_role("button", name=t, exact=True).first.click()
+        rows = p.locator(".list .row")
+        p.goto(url)
+        p.locator("input[type=password]").first.fill("sample-password")
+        p.locator("form button").last.click()
+        p.locator("nav").get_by_text("Ersatzteile", exact=True).click()
+        p.get_by_text("Import und Vorlagen").click()
+        more = [SCREWS[0], ["MUSTERWERK 70001 01", 1, "Flanschmutter", "M8", "N 100 600 01"], ["MUSTERWERK 70003 01", None, "Bundmutter", "M8", "N 100 700 01"]]
+        p.set_input_files("input[type=file]", dict(name="s.xlsx", mimeType="application/x", buffer=base64.b64decode(sheet(more))))
+        click("Importieren")
+        box = p.locator(".overlay")
+        box.get_by_text("Artikel vorhanden, Inhalt wird ergänzt (1)").wait_for()
+        text = box.inner_text()
+        assert "Reparatursatz · 1 Position · 1 Stück" in text and "1 Position · 1× Stückzahl offen" in text and "€" not in text, text
+        if shots:
+            p.screenshot(path=f"{shots}/40-schrauben.png")
+        click("2 übernehmen")
+        p.get_by_text("Schraubensätze neu angelegt: 1 · ergänzt: 1").wait_for()
+        search = p.get_by_placeholder("Suchen …")
+        for text, count in (("m12x1.5x80", 2), ("mutter m8", 2), ("N100600", 1), ("M12 x 1,5 x 80", 2)):
+            search.fill(text)
+            expect(rows).to_have_count(count)
+        search.fill("flanschmutter")
+        expect(rows).to_have_count(1)
+        rows.get_by_text("Enthält 1 × Flanschmutter M8 · N 100 600 01").wait_for()
+        if shots:
+            p.screenshot(path=f"{shots}/41-suche.png")
+        search.fill("")
+        p.get_by_label("Herstellernummer").fill("n100 700")
+        expect(rows).to_have_count(1)
+        rows.first.click()
+        sheet_ = p.locator(".sheet")
+        sheet_.get_by_label("Stückzahl").fill("5")
+        click("Schraube oder Mutter")
+        sheet_.get_by_label("Benennung").nth(1).fill("Scheibe")
+        if shots:
+            p.screenshot(path=f"{shots}/42-inhalt.png")
+        click("Speichern")
+        sheet_.wait_for(state="detached")
+        saved = next(x for x in get("parts") if x["contents"] and x["contents"][0]["name"] == "Bundmutter")
+        assert [(x["name"], x["qty"]) for x in saved["contents"]] == [("Bundmutter", 5), ("Scheibe", 1)]
+        assert not errors, errors
+        b.close()
+    print("PASS screw list, search by size and number, editing in the browser")
+
+
 data = tempfile.TemporaryDirectory()
 server = subprocess.Popen([sys.executable, "-m", "uvicorn", "main:app", "--port", str(port), "--log-level", "warning"],
                           cwd=ROOT, env=dict(os.environ, FF_DIR=data.name, FF_LOCAL="1"))
@@ -213,7 +318,10 @@ try:
         except OSError:
             time.sleep(0.1)
     token = api("setup", password="sample-password", pin="4321")["token"]
-    check_browser(*check_api())
+    found = check_api()
+    check_browser(*found)
+    check_screws()
+    check_screw_browser()
 finally:
     server.terminate()
     server.wait()

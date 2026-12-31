@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue';
-import { records, variantText, type Row } from './model';
+import { records, variantText, fmt, type Row } from './model';
 
 export const filters: Record<string, string> = {
   oil: 'Ölfilter',
@@ -44,7 +44,9 @@ export const serviceKind = (p: Row) =>
   p.service === 'none' ? '' : p.service || guessKind(p.name);
 /** All, or only one kind. */
 export const isKind = (p: Row, kind: string) =>
-  !kind || (kind === 'all' ? !!serviceKind(p) : serviceKind(p) === kind);
+  !kind ||
+  (kind === 'set' && !!p.contents.length) ||
+  (kind === 'all' ? !!serviceKind(p) : serviceKind(p) === kind);
 
 /** "CUK 26 010", "cuk26010" and "CUK-26010" are one number. */
 export const plain = (s: string) =>
@@ -82,9 +84,36 @@ export function hasSource(p: Row, maker: string, number: string) {
       (x) => plain(x.maker).includes(m) && plain(x.number).includes(n),
     ) ||
     (!!n &&
-      [p.oem, p.aliases].some((x) => plain(x).includes(n)) &&
+      [p.oem, p.aliases, ...p.contents.map((x: Row) => x.oem)].some((x) =>
+        plain(x).includes(n),
+      ) &&
       pairs.some((x) => plain(x.maker).includes(m)))
   );
+}
+/** "2 × Sechskantmutter M10 · N 100 200 01" */
+export const contentText = (x: Row) =>
+  (x.qty ? fmt(x.qty) + ' × ' : '') +
+  [[x.name, x.size].filter(Boolean).join(' '), x.oem]
+    .filter(Boolean)
+    .join(' · ');
+/** Screws of a set that fit all words, whatever way a size is written. */
+export function contentMatches(p: Row, query: string): Row[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  // "M12 x 1,5" belongs together, and so does a number with spaces.
+  const whole = plain(query);
+  return p.contents.filter((x: Row) => {
+    const text = [x.name, x.size, x.oem].join(' ').toLowerCase();
+    const bare = [x.name, x.size, x.oem].map(plain);
+    return (
+      words.every(
+        (w) =>
+          text.includes(w) ||
+          (plain(w).length > 1 && bare.some((b) => b.includes(plain(w)))),
+      ) ||
+      (whole.length > 2 && bare.some((b) => b.includes(whole)))
+    );
+  });
 }
 /** Every word has to occur, numbers in any spelling. */
 export function partMatches(p: Row, query: string) {
@@ -104,6 +133,7 @@ export function partMatches(p: Row, query: string) {
     .join(' ')
     .toLowerCase();
   if (words.every((w) => text.includes(w))) return true;
+  if (contentMatches(p, query).length) return true;
   const whole = plain(query);
   return (
     whole.length > 2 &&

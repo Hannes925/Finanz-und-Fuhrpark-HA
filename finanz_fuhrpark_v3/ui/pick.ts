@@ -2,9 +2,9 @@ import { shallowRef } from 'vue';
 
 export type PickRow = {
   id: string;
-  date: string;
+  date?: string;
   name: string;
-  amount: number;
+  amount?: number;
   note?: string;
   /** Show the whole note, not just two lines. */
   long?: boolean;

@@ -44,10 +44,14 @@ const on = (e: Event) => (e.target as HTMLInputElement).checked;
             @change="set([r], on($event))"
           /><span class="text"
             ><b>{{ r.name }}</b
-            ><small :class="{ long: r.long }"
-              >{{ date(r.date) }}{{ r.note ? ' · ' + r.note : '' }}</small
-            ></span
-          ><b class="amount">{{ euro(r.amount) }}</b></label
+            ><small :class="{ long: r.long }">{{
+              [r.date === undefined ? '' : date(r.date), r.note]
+                .filter(Boolean)
+                .join(' · ')
+            }}</small></span
+          ><b v-if="r.amount !== undefined" class="amount">{{
+            euro(r.amount)
+          }}</b></label
         >
       </section>
       <div class="line">

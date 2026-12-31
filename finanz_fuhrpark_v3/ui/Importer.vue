@@ -171,6 +171,51 @@ function template(format: string) {
     ),
   );
 }
+/** A list of screw sets, told by its columns. */
+async function screws(input: Row, preview: Row) {
+  const unclear = preview.unclear.length
+    ? '\n\nMehrere Artikel mit dieser Nummer, bitte zuerst zusammenlegen: ' +
+      preview.unclear.join(', ')
+    : '';
+  const news = preview.sets.filter((x: Row) => !x.same);
+  if (!news.length) {
+    const text = 'Alle Sets der Datei sind schon erfasst.' + unclear;
+    if (unclear) error.value = text;
+    else message.value = text;
+    return;
+  }
+  const chosen = await pick({
+    title: 'Schraubensätze übernehmen',
+    action: 'übernehmen',
+    hint:
+      'Der Lagerbestand ändert sich nicht. Fehlende Stückzahlen kannst du später im Ersatzteil ergänzen.' +
+      unclear,
+    groups: grouped(
+      news as Row[],
+      (x) =>
+        x.part
+          ? 'Artikel vorhanden, Inhalt wird ergänzt'
+          : 'Neuer Artikel wird angelegt',
+      (x) => ({
+        id: x.id,
+        name: x.name,
+        note: [
+          x.part,
+          x.entries + (x.entries === 1 ? ' Position' : ' Positionen'),
+          x.pieces ? fmt(x.pieces) + ' Stück' : '',
+          x.open ? x.open + '× Stückzahl offen' : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      }),
+    ),
+  });
+  if (!chosen?.size) return;
+  const r = await call('import', { ...input, only: [...chosen] });
+  await load(['parts']);
+  message.value =
+    'Schraubensätze neu angelegt: ' + r.created + ' · ergänzt: ' + r.updated;
+}
 function apply() {
   run(async () => {
     if (
@@ -274,6 +319,10 @@ function apply() {
       learn: learn.value,
       decline,
     };
+    if (props.kind === 'parts') {
+      const preview = await call('import', { ...input, preview: true });
+      if (preview.sets) return screws(input, preview);
+    }
     if (props.kind === 'tx') {
       let preview = await call('import', { ...input, preview: true });
       // Exact repetitions are left out without asking.
@@ -570,6 +619,11 @@ async function offer() {
       <p v-if="kind === 'parts'">
         Fahrzeugnamen mit Semikolon trennen. Bestehende OEM-Nummern werden
         übersprungen. Stücklisten werden als Text übernommen.
+      </p>
+      <p v-if="kind === 'parts'">
+        Eine Schraubenliste mit den Spalten Set, Inhalt, Schraube, Abmessung und
+        OEM-Nummer wird erkannt. Je Schraube eine Zeile, der Hersteller und die
+        Nummer des Sets stehen in jeder Zeile.
       </p>
       <label v-if="kind === 'fuel' || (kind === 'tx' && !accountId)"
         >{{ kind === 'fuel' ? 'Fahrzeug' : 'Zielkonto'

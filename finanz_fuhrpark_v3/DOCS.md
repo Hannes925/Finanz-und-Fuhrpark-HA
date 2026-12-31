@@ -1,6 +1,6 @@
-# Finanz und Fuhrpark 3.7.0
+# Finanz und Fuhrpark 3.8.0
 
-Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.7.0. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
+Eigenständige App für Home Assistant OS. Der bisherige V3-Eintrag erhält die Version 3.8.0. Der Eintrag für V2 bleibt separat. Der Server öffnet ausschließlich seine neue Datenbank unter `/data/fuhrpark31.sqlite`. Es gibt keinen alten Editor, keine eingebetteten Seiten und keinen automatischen Datenimport.
 
 **Vor dem Update die V3.0-Sicherung herunterladen.** V2- und V3.0-Sicherungen lassen sich nicht in 3.1 wiederherstellen. Eine bestehende V3.0-Datenbank bleibt im App-Verzeichnis liegen und wird von 3.1 nicht geöffnet. Wer den alten Stand weiter nutzen will, lässt das Update vorerst aus. Eine Deinstallation kann die lokalen Daten löschen.
 
@@ -52,6 +52,20 @@ Eine Bestellung antippen, um die Positionen zu öffnen. Bei einem Lagerartikel l
 ### Suchen und Serviceteile
 
 Unter **Ersatzteile** nach Hersteller, Herstellernummer und Teileart filtern. Das Feld Herstellernummer findet auch OEM-Nummern, Leerzeichen und Bindestriche sind egal. **Nur Serviceteile** zeigt Filter, Motoröl, Ölablassschrauben, Kerzen, Scheibenwischer, Bremsflüssigkeit und Kühlmittel. Die App erkennt sie an der Bezeichnung. Im Ersatzteil lässt sich unter **Serviceteil** eine andere Art oder „Kein Serviceteil“ wählen.
+
+### Schraubensätze und ihr Inhalt
+
+Unter **Ersatzteile → Import und Vorlagen** eine Schraubenliste als Excel oder CSV auswählen. Je Schraube, Mutter oder Scheibe eine Zeile mit diesen Spalten:
+
+| SET | Inhalt | Schraube | Abmessung | VW nummer |
+| --- | --- | --- | --- | --- |
+| Hersteller und Nummer des Sets | Stückzahl im Set | Benennung | z. B. M12x1,5x80 | OEM-Nummer der Schraube |
+
+- Gibt es das Set schon als Artikel, wird sein Inhalt ergänzt. Sonst entsteht ein Artikel „Schraubensatz“ mit Lagerbestand 0. Vorher erscheint eine Liste mit Haken.
+- Fehlt die Stückzahl, bleibt sie offen und lässt sich im Ersatzteil unter **Inhalt des Sets** eintragen.
+- Ein weiterer Import ergänzt neue Zeilen und Stückzahlen, doppelte Einträge entstehen nicht.
+- Die Suche findet Schrauben nach Bezeichnung, Abmessung oder OEM-Nummer und zeigt, in welchen Sets sie enthalten sind. Unter **Teileart** zeigt „Sets mit Inhalt“ nur diese Artikel.
+- Der Lagerbestand zählt Sets, nicht einzelne Schrauben.
 
 ### Austauschbare Teile zusammenlegen
 
@@ -182,7 +196,7 @@ Unter Fuhrpark → Bestellungen → Import und Vorlagen gibt es CSV und Excel. P
 - **Listen mit Haken:** Alles ist vorausgewählt. Ohne Haken bleibt eine Buchung offen. Sie steht beim nächsten Mal wieder in der Liste, aber ohne Haken. Nach dem Import werden abgewählte oder gelöste Verknüpfungen nicht mehr angeboten, im Abgleich schon.
 - Versicherungsbeiträge werden unter Finanzen gleichmäßig zwischen den aktuell aktivierten Fahrzeugen geteilt. Die Werkstattstatistik enthält keine Versicherungen.
 - Bestellungen buchen Katalogteile direkt ins Lager. Freie Positionen für andere Personen bleiben in der Bestellung. Eine Wartung verbraucht Teile und ergänzt die Fahrzeugzuordnung. Unter Mindestbestand erscheint ein Einkaufsbedarf mit dem günstigsten erfassten Stückpreis.
-- OEM-Alternativen und importierte Stücklisten werden als Text verwaltet. Schraubensätze können mit Einzelschrauben verknüpft werden. Es gibt keine automatische Auflösung von Satzmengen. Für jede Bestellung ist eine zugehörige Zahlung vorgesehen. Teilzahlungen und Retouren werden nicht gesondert geführt. Umbuchungen können als Paar gelöscht und neu erfasst werden.
+- OEM-Alternativen und importierte Stücklisten werden als Text verwaltet. Es gibt keine automatische Auflösung von Satzmengen. Für jede Bestellung ist eine zugehörige Zahlung vorgesehen. Teilzahlungen und Retouren werden nicht gesondert geführt. Umbuchungen können als Paar gelöscht und neu erfasst werden.
 
 ## Technik
 

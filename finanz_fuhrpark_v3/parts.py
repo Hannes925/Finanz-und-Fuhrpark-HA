@@ -66,6 +66,9 @@ def merge(db, s, body):
         keep["minimum"] = max(keep["minimum"], p["minimum"])
         for field in ("unit", "price", "service"):
             keep[field] = keep[field] or p[field]
+        for x in p["contents"]:
+            if x not in keep["contents"]:
+                keep["contents"].append(x)
     keep["alternatives"] = alternatives
 
     for kind in ("orders", "service"):

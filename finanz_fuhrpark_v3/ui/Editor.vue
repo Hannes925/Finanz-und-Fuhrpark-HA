@@ -241,6 +241,7 @@ if (k === 'parts') {
   if (!d.alternatives.length) d.alternatives.push({ maker: '', number: '' });
   d.cars ??= [];
   d.screws ??= [];
+  d.contents ??= [];
 }
 if (['orders', 'service'].includes(k)) {
   d.items ??= [];
@@ -390,6 +391,7 @@ function line(id = '') {
 }
 function value() {
   const v = JSON.parse(JSON.stringify(d));
+  for (const x of v.contents || []) x.qty = Number(x.qty || 0);
   if (k === 'orders') v.name = supplierName(v.name);
   for (const [n, , t] of form) {
     if (t === 'money') v[n] = amount(d[n]);
@@ -731,6 +733,41 @@ function calc() {
               Alternative entfernen
             </button>
           </div>
+          <details :open="d.contents.length > 0">
+            <summary>
+              Inhalt des Sets{{
+                d.contents.length ? ' (' + d.contents.length + ')' : ''
+              }}
+            </summary>
+            <div class="stack">
+              <div class="sub" v-for="(x, i) in d.contents" :key="keyFor(x)">
+                <div class="grid">
+                  <label class="wide">Benennung<input v-model="x.name" /></label
+                  ><label>Abmessung<input v-model="x.size" /></label
+                  ><label
+                    >Stückzahl<input
+                      v-model.number="x.qty"
+                      type="number"
+                      min="0"
+                      step="any" /></label
+                  ><label class="wide"
+                    >OEM-Nummer der Schraube<input v-model="x.oem"
+                  /></label>
+                </div>
+                <button type="button" @click="d.contents.splice(i, 1)">
+                  Aus dem Set entfernen
+                </button>
+              </div>
+              <button
+                type="button"
+                @click="
+                  d.contents.push({ name: '', size: '', oem: '', qty: 1 })
+                "
+              >
+                <Plus />Schraube oder Mutter
+              </button>
+            </div>
+          </details>
           <template v-if="item">
             <MergeParts
               v-if="!d.screws.length"
@@ -778,8 +815,8 @@ function calc() {
               c.name
             }}</label
           >
-          <details v-if="/schraub/i.test(d.name)">
-            <summary>Schrauben im Set</summary>
+          <details v-if="d.screws.length">
+            <summary>Verknüpfte Schrauben</summary>
             <label
               class="check"
               v-for="x in records.parts.filter(

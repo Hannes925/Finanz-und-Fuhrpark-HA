@@ -178,6 +178,10 @@ def load(db, s, k, b):
     if k == "categories":
         from category_catalog import import_pairs
         return import_pairs(db, s, header, table, b)
+    if k == "parts":
+        from screw_import import import_screws, is_screw_table
+        if is_screw_table(header):
+            return previewed(db, b.get("preview"), lambda: import_screws(db, s, header, table, b.get("only")))
     if k == "orders":
         return previewed(db, b.get("preview"), lambda: import_orders(
             db, s, header, table, old_used=b.get("oldUsed") is True, only=b.get("only")))

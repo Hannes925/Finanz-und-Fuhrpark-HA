@@ -13,7 +13,7 @@ SCHEMA = {
     "plates": "name",
     "fuel": "car:@cars date:d km:n litres:n trip:n rate:n full:b note",
     "service": "car:@cars date:d km:n name type cost:c note next:d nextKm:n items:lines",
-    "parts": "name oem info price:c aliases variants alternatives:choices cars:*cars screws:*parts stock:n minimum:n unit service",
+    "parts": "name oem info price:c aliases variants alternatives:choices cars:*cars screws:*parts stock:n minimum:n unit service contents:contents",
     "freight": "name shipping:c",
     "orders": "name date:d invoice reference shipping:c discount:c used:b items:lines",
     "accounts": "name start:d opening:c savings catalog:b bankColumns",
@@ -40,6 +40,8 @@ REQUIRED = dict(
     rules="name category",
     matches="tx target",
 )
+# What a set of screws contains. A quantity of 0 is unknown.
+CONTENT = {"name": "s", "size": "s", "oem": "s", "qty": "n"}
 LINE = {
     "part": "@parts",
     "car": "@cars",
@@ -60,7 +62,7 @@ def key(s, kind):
 
 
 def empty(t):
-    if t in ("choices", "lines") or t.startswith("*"):
+    if t in ("choices", "lines", "contents") or t.startswith("*"):
         return []
     return {"b": False, "c": 0, "n": 0}.get(t, "")
 
@@ -118,6 +120,11 @@ def normalize(db, k, value, id):
                     if (pair["maker"] or pair["number"]) and pair not in choices:
                         choices.append(pair)
                 v = choices
+            elif t == "contents":
+                v = v or []
+                check(isinstance(v, list) and len(v) <= 500)
+                v = [fields(x, CONTENT) for x in v]
+                v = [x for x in v if x["name"] or x["size"] or x["oem"]]
             elif t == "lines":
                 check(isinstance(v, list) and len(v) <= 500)
                 v = [fields(x, LINE) for x in v]

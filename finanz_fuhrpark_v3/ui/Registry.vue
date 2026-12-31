@@ -53,6 +53,9 @@ import {
   partMakers,
   partsPreset,
   choicesLine,
+  contentText,
+  contentMatches,
+  plain,
 } from './parts';
 import Importer from './Importer.vue';
 import InvoiceImport from './InvoiceImport.vue';
@@ -223,6 +226,24 @@ const narrowed = computed(
       query.value ||
       assigned.value
     ),
+);
+/** The screws found in a set, otherwise how many kinds it has. */
+function contentLine(p: Row) {
+  if (!p.contents.length) return '';
+  const number = plain(partNumber.value);
+  const hits = number
+    ? p.contents.filter((x: Row) => plain(x.oem).includes(number))
+    : contentMatches(p, query.value);
+  return hits.length
+    ? 'Enthält ' +
+        hits.slice(0, 4).map(contentText).join(', ') +
+        (hits.length > 4 ? ' und ' + (hits.length - 4) + ' weitere' : '')
+    : 'Set mit ' +
+        p.contents.length +
+        (p.contents.length === 1 ? ' Position' : ' Positionen');
+}
+const setCount = computed(() =>
+  k === 'parts' ? records.parts.filter((p) => p.contents.length).length : 0,
 );
 function showAll() {
   reset();
@@ -561,6 +582,7 @@ function bulk() {
       >Teileart<select v-model="service">
         <option value="">Alle Teile</option>
         <option value="all">Nur Serviceteile ({{ kindCounts.all }})</option>
+        <option value="set">Sets mit Inhalt ({{ setCount }})</option>
         <option v-for="(l, s) in serviceKinds" :key="s" :value="s">
           {{ l }} ({{ kindCounts[s] || 0 }})
         </option>
@@ -685,6 +707,9 @@ function bulk() {
           ><small v-if="queue && x.note">{{ x.note }}</small
           ><small v-if="k === 'parts' && choicesLine(x)">{{
             choicesLine(x)
+          }}</small
+          ><small v-if="k === 'parts' && contentLine(x)">{{
+            contentLine(x)
           }}</small
           ><small v-if="k === 'parts'" class="best-price">{{
             recommendation(x.id)
