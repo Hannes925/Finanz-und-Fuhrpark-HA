@@ -280,18 +280,32 @@ def check_screw_browser():
         click("2 übernehmen")
         p.get_by_text("Schraubensätze neu angelegt: 1 · ergänzt: 1").wait_for()
         search = p.get_by_placeholder("Suchen …")
-        for text, count in (("m12x1.5x80", 2), ("mutter m8", 2), ("N100600", 1), ("M12 x 1,5 x 80", 2)):
+        for text, count in (("m12x1.5x80", 3), ("mutter m8", 2), ("N100600", 1), ("M12 x 1,5 x 80", 3), ("70002", 2)):
             search.fill(text)
-            expect(rows).to_have_count(count)
+            expect(p.locator(".screws .list") if text != "70002" else rows).to_have_count(count)
+        # From the screw to the set, which shows everything it contains.
         search.fill("flanschmutter")
         expect(rows).to_have_count(1)
-        rows.get_by_text("Enthält 1 × Flanschmutter M8 · N 100 600 01").wait_for()
+        expect(p.locator(".screws")).to_contain_text("N 100 600 01")
+        expect(rows.first).to_contain_text("1 Stück im Set · 2 Stk. auf Lager")
         if shots:
-            p.screenshot(path=f"{shots}/41-suche.png")
+            p.locator(".screws").scroll_into_view_if_needed()
+            p.screenshot(path=f"{shots}/41-suche.png", full_page=True)
+        rows.first.click()
+        view = p.locator(".sheet")
+        expect(view.locator(".row")).to_have_count(4)
+        expect(view.locator(".row.chosen")).to_have_text("1 ×Flanschmutter M8N 100 600 01")
+        if shots:
+            p.screenshot(path=f"{shots}/43-set.png")
+        view.get_by_role("button", name="Schließen").last.click()
         search.fill("")
+        p.get_by_label("Teileart").select_option("screw")
+        expect(p.locator(".screws .list")).to_have_count(7)
+        p.get_by_label("Teileart").select_option("")
         p.get_by_label("Herstellernummer").fill("n100 700")
         expect(rows).to_have_count(1)
         rows.first.click()
+        click("Artikel öffnen")
         sheet_ = p.locator(".sheet")
         sheet_.get_by_label("Stückzahl").fill("5")
         click("Schraube oder Mutter")
@@ -299,7 +313,7 @@ def check_screw_browser():
         if shots:
             p.screenshot(path=f"{shots}/42-inhalt.png")
         click("Speichern")
-        sheet_.wait_for(state="detached")
+        view.get_by_text("Enthalten (2)").wait_for()
         saved = next(x for x in get("parts") if x["contents"] and x["contents"][0]["name"] == "Bundmutter")
         assert [(x["name"], x["qty"]) for x in saved["contents"]] == [("Bundmutter", 5), ("Scheibe", 1)]
         assert not errors, errors

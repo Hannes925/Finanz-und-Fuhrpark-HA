@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue';
-import { records, variantText, fmt, type Row } from './model';
+import { records, variantText, type Row } from './model';
 
 export const filters: Record<string, string> = {
   oil: 'Ölfilter',
@@ -45,7 +45,7 @@ export const serviceKind = (p: Row) =>
 /** All, or only one kind. */
 export const isKind = (p: Row, kind: string) =>
   !kind ||
-  (kind === 'set' && !!p.contents.length) ||
+  (['set', 'screw'].includes(kind) && !!p.contents.length) ||
   (kind === 'all' ? !!serviceKind(p) : serviceKind(p) === kind);
 
 /** "CUK 26 010", "cuk26010" and "CUK-26010" are one number. */
@@ -84,36 +84,74 @@ export function hasSource(p: Row, maker: string, number: string) {
       (x) => plain(x.maker).includes(m) && plain(x.number).includes(n),
     ) ||
     (!!n &&
-      [p.oem, p.aliases, ...p.contents.map((x: Row) => x.oem)].some((x) =>
-        plain(x).includes(n),
-      ) &&
+      [p.oem, p.aliases].some((x) => plain(x).includes(n)) &&
       pairs.some((x) => plain(x.maker).includes(m)))
   );
 }
-/** "2 × Sechskantmutter M10 · N 100 200 01" */
-export const contentText = (x: Row) =>
-  (x.qty ? fmt(x.qty) + ' × ' : '') +
-  [[x.name, x.size].filter(Boolean).join(' '), x.oem]
-    .filter(Boolean)
-    .join(' · ');
-/** Screws of a set that fit all words, whatever way a size is written. */
-export function contentMatches(p: Row, query: string): Row[] {
+/** Does a screw fit all words, whatever way its size is written? */
+function isScrew(x: Row, query: string) {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
   // "M12 x 1,5" belongs together, and so does a number with spaces.
   const whole = plain(query);
-  return p.contents.filter((x: Row) => {
-    const text = [x.name, x.size, x.oem].join(' ').toLowerCase();
-    const bare = [x.name, x.size, x.oem].map(plain);
-    return (
-      words.every(
-        (w) =>
-          text.includes(w) ||
-          (plain(w).length > 1 && bare.some((b) => b.includes(plain(w)))),
-      ) ||
-      (whole.length > 2 && bare.some((b) => b.includes(whole)))
-    );
-  });
+  const text = [x.name, x.size, x.oem].join(' ').toLowerCase();
+  const bare = [x.name, x.size, x.oem].map(plain);
+  return (
+    words.every(
+      (w) =>
+        text.includes(w) ||
+        (plain(w).length > 1 && bare.some((b) => b.includes(plain(w)))),
+    ) ||
+    (whole.length > 2 && bare.some((b) => b.includes(whole)))
+  );
+}
+export const setTitle = (p: Row) =>
+  choices(p)
+    .map((a) => [a.maker, a.number].filter(Boolean).join(' '))
+    .join(' / ') ||
+  p.oem ||
+  p.name;
+export type Screw = {
+  key: string;
+  title: string;
+  oem: string;
+  sets: { part: Row; qty: number }[];
+};
+/** One entry may carry two OEM numbers, separated by a slash. */
+const oems = (x: Row): string[] =>
+  x.oem.split(/\s*[/\n]\s*/).filter((n: string) => plain(n));
+export const screwKeys = (x: Row) =>
+  oems(x).length ? oems(x).map(plain) : [plain(x.name + x.size)];
+/** Each screw once, with all sets that contain it. */
+export function screwsIn(sets: Row[], query: string, number: string): Screw[] {
+  const found = new Map<string, Screw>();
+  for (const part of sets)
+    for (const x of part.contents) {
+      if (!isScrew(x, query)) continue;
+      const names = oems(x);
+      const keys = screwKeys(x);
+      const asked = plain(query);
+      const exact = asked && keys.some((key) => key.includes(asked));
+      keys.forEach((key, i) => {
+        if (exact && !key.includes(asked)) return;
+        if (number && !(names.length && key.includes(plain(number)))) return;
+        const screw = found.get(key) || {
+          key,
+          title: [x.name, x.size].filter(Boolean).join(' '),
+          oem: names[i] || '',
+          sets: [],
+        };
+        found.set(key, screw);
+        const same = screw.sets.find((s) => s.part === part);
+        if (same) same.qty += x.qty;
+        else screw.sets.push({ part, qty: x.qty });
+      });
+    }
+  const collator = new Intl.Collator('de', { numeric: true });
+  const size = (s: Screw) => /\bM\d.*$/i.exec(s.title)?.[0] || 'Z';
+  return [...found.values()].sort(
+    (a, b) =>
+      collator.compare(size(a), size(b)) || collator.compare(a.title, b.title),
+  );
 }
 /** Every word has to occur, numbers in any spelling. */
 export function partMatches(p: Row, query: string) {
@@ -133,7 +171,6 @@ export function partMatches(p: Row, query: string) {
     .join(' ')
     .toLowerCase();
   if (words.every((w) => text.includes(w))) return true;
-  if (contentMatches(p, query).length) return true;
   const whole = plain(query);
   return (
     whole.length > 2 &&

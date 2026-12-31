@@ -53,10 +53,10 @@ import {
   partMakers,
   partsPreset,
   choicesLine,
-  contentText,
-  contentMatches,
-  plain,
+  screwsIn,
 } from './parts';
+import Screws from './Screws.vue';
+import SetView from './SetView.vue';
 import Importer from './Importer.vue';
 import InvoiceImport from './InvoiceImport.vue';
 const props = defineProps<{ kind: string; accountId?: string }>();
@@ -227,20 +227,41 @@ const narrowed = computed(
       assigned.value
     ),
 );
-/** The screws found in a set, otherwise how many kinds it has. */
-function contentLine(p: Row) {
-  if (!p.contents.length) return '';
-  const number = plain(partNumber.value);
-  const hits = number
-    ? p.contents.filter((x: Row) => plain(x.oem).includes(number))
-    : contentMatches(p, query.value);
-  return hits.length
-    ? 'Enthält ' +
-        hits.slice(0, 4).map(contentText).join(', ') +
-        (hits.length > 4 ? ' und ' + (hits.length - 4) + ' weitere' : '')
-    : 'Set mit ' +
-        p.contents.length +
-        (p.contents.length === 1 ? ' Position' : ' Positionen');
+const contentLine = (p: Row) =>
+  p.contents.length
+    ? 'Set mit ' +
+      p.contents.length +
+      (p.contents.length === 1 ? ' Position' : ' Positionen')
+    : '';
+/** Sets that pass the filters, apart from what is searched inside them. */
+const sets = computed(() =>
+  k === 'parts' &&
+  ['', 'set', 'screw'].includes(service.value) &&
+  (service.value === 'screw' || query.value.trim() || partNumber.value.trim())
+    ? records.parts.filter(
+        (p) =>
+          p.contents.length &&
+          (!supplier.value || supplierParts.value.has(p.id)) &&
+          (!assigned.value || p.cars.includes(selected.value)) &&
+          hasSource(p, maker.value, ''),
+      )
+    : [],
+);
+const hits = computed(
+  () => screwsIn(sets.value, query.value, partNumber.value).length,
+);
+const viewed = ref(''),
+  screw = ref('');
+const viewedSet = computed(() =>
+  viewed.value ? find('parts', viewed.value) : undefined,
+);
+/** A set shows what is in it first, everything else opens for editing. */
+function show(x: Row) {
+  if (k === 'accounts') emit('openAccount', x.id);
+  else if (k === 'parts' && x.contents.length) {
+    viewed.value = x.id;
+    screw.value = '';
+  } else edit(x);
 }
 const setCount = computed(() =>
   k === 'parts' ? records.parts.filter((p) => p.contents.length).length : 0,
@@ -582,6 +603,7 @@ function bulk() {
       >Teileart<select v-model="service">
         <option value="">Alle Teile</option>
         <option value="all">Nur Serviceteile ({{ kindCounts.all }})</option>
+        <option value="screw">Schrauben in Sets</option>
         <option value="set">Sets mit Inhalt ({{ setCount }})</option>
         <option v-for="(l, s) in serviceKinds" :key="s" :value="s">
           {{ l }} ({{ kindCounts[s] || 0 }})
@@ -671,66 +693,86 @@ function bulk() {
       </button>
     </div>
   </div>
-  <small
-    >{{ list.length }} Einträge
-    {{
-      k === 'tx' ? ' · Summe ' + euro(sum(list, (x) => x.amount)) : ''
-    }}</small
-  >
-  <div class="list">
-    <section
-      v-for="x in list.slice(0, limit)"
-      :key="x.id"
-      :class="{ pickable: queue }"
-    >
-      <label v-if="queue"
-        ><input
-          type="checkbox"
-          v-model="picked"
-          :value="x.id"
-          :aria-label="'Markieren ' + x.name"
-          :disabled="busy"
-      /></label>
-      <button
-        class="row"
-        @click="k === 'accounts' ? emit('openAccount', x.id) : edit(x)"
-      >
-        <span
-          ><strong>{{
-            k === 'fuel'
-              ? fmt(x.litres) + ' l · ' + name('cars', x.car)
-              : title(k, x)
-          }}</strong
-          ><small>{{ info(x) }}</small
-          ><small v-if="queue && (x.importMain || x.importSub)"
-            >Datei · {{ x.importMain || '–' }} / {{ x.importSub || '–' }}</small
-          ><small v-if="queue && x.note">{{ x.note }}</small
-          ><small v-if="k === 'parts' && choicesLine(x)">{{
-            choicesLine(x)
-          }}</small
-          ><small v-if="k === 'parts' && contentLine(x)">{{
-            contentLine(x)
-          }}</small
-          ><small v-if="k === 'parts'" class="best-price">{{
-            recommendation(x.id)
-          }}</small></span
-        ><b :class="{ negative: x.amount < 0 || x.stock < x.minimum }">{{
-          right(x)
-        }}</b
-        ><ChevronRight />
-      </button>
-    </section>
-    <p v-if="!list.length">
+  <Screws
+    v-if="sets.length"
+    :sets="sets"
+    :query="query"
+    :number="partNumber"
+    @open="
+      (set, x) => {
+        viewed = set.id;
+        screw = x.key;
+      }
+    "
+  />
+  <template v-if="service !== 'screw' && (list.length || !hits)">
+    <small
+      >{{ list.length }} Einträge
       {{
-        queue && !outstanding.get(accountId || '')
-          ? 'Alle Buchungen sind zugeordnet.'
-          : 'Keine passenden Einträge.'
-      }}
-    </p>
-  </div>
-  <button v-if="list.length > limit" @click="limit += 100">
-    Weitere anzeigen
-  </button>
+        k === 'tx' ? ' · Summe ' + euro(sum(list, (x) => x.amount)) : ''
+      }}</small
+    >
+    <div class="list">
+      <section
+        v-for="x in list.slice(0, limit)"
+        :key="x.id"
+        :class="{ pickable: queue }"
+      >
+        <label v-if="queue"
+          ><input
+            type="checkbox"
+            v-model="picked"
+            :value="x.id"
+            :aria-label="'Markieren ' + x.name"
+            :disabled="busy"
+        /></label>
+        <button class="row" @click="show(x)">
+          <span
+            ><strong>{{
+              k === 'fuel'
+                ? fmt(x.litres) + ' l · ' + name('cars', x.car)
+                : title(k, x)
+            }}</strong
+            ><small>{{ info(x) }}</small
+            ><small v-if="queue && (x.importMain || x.importSub)"
+              >Datei · {{ x.importMain || '–' }} /
+              {{ x.importSub || '–' }}</small
+            ><small v-if="queue && x.note">{{ x.note }}</small
+            ><small v-if="k === 'parts' && choicesLine(x)">{{
+              choicesLine(x)
+            }}</small
+            ><small v-if="k === 'parts' && contentLine(x)">{{
+              contentLine(x)
+            }}</small
+            ><small v-if="k === 'parts'" class="best-price">{{
+              recommendation(x.id)
+            }}</small></span
+          ><b :class="{ negative: x.amount < 0 || x.stock < x.minimum }">{{
+            right(x)
+          }}</b
+          ><ChevronRight />
+        </button>
+      </section>
+      <p v-if="!list.length">
+        {{
+          queue && !outstanding.get(accountId || '')
+            ? 'Alle Buchungen sind zugeordnet.'
+            : 'Keine passenden Einträge.'
+        }}
+      </p>
+    </div>
+    <button v-if="list.length > limit" @click="limit += 100">
+      Weitere anzeigen
+    </button>
+  </template>
+  <p v-else-if="!hits">Keine passende Schraube gefunden.</p>
+  <SetView
+    v-if="viewedSet && !editor"
+    :part="viewedSet"
+    :screw="screw"
+    @close="viewed = ''"
+    @edit="edit(viewedSet, 'parts')"
+  />
   <Assignment v-if="assigning" :rows="list" @close="assigning = false" />
   <CategoryDialog
     v-if="creating"

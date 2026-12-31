@@ -1,7 +1,7 @@
 # 3.8.0
 
 - Schraubenliste importieren: Eine Excel-Datei mit den Spalten Set, Inhalt, Schraube, Abmessung und OEM-Nummer ergänzt den Inhalt der Schraubensätze. Vorhandene Artikel werden an Hersteller und Nummer erkannt, auch bei abweichender Schreibweise. Fehlende Sets legt die App nach Auswahl an.
-- Schrauben und Muttern nach Bezeichnung, Abmessung oder OEM-Nummer suchen. Die Trefferliste zeigt, welches Set sie wie oft enthält.
+- Schrauben und Muttern nach Bezeichnung, Abmessung oder OEM-Nummer suchen. Zu jeder Schraube stehen alle Sets, die sie enthalten. Ein Tippen auf das Set zeigt seinen ganzen Inhalt.
 - Der Inhalt eines Sets lässt sich im Ersatzteil bearbeiten.
 
 # 3.7.0

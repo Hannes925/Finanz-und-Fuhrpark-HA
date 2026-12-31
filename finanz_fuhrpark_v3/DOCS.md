@@ -64,7 +64,8 @@ Unter **Ersatzteile → Import und Vorlagen** eine Schraubenliste als Excel oder
 - Gibt es das Set schon als Artikel, wird sein Inhalt ergänzt. Sonst entsteht ein Artikel „Schraubensatz“ mit Lagerbestand 0. Vorher erscheint eine Liste mit Haken.
 - Fehlt die Stückzahl, bleibt sie offen und lässt sich im Ersatzteil unter **Inhalt des Sets** eintragen.
 - Ein weiterer Import ergänzt neue Zeilen und Stückzahlen, doppelte Einträge entstehen nicht.
-- Die Suche findet Schrauben nach Bezeichnung, Abmessung oder OEM-Nummer und zeigt, in welchen Sets sie enthalten sind. Unter **Teileart** zeigt „Sets mit Inhalt“ nur diese Artikel.
+- Eine Schraube nach Abmessung, OEM-Nummer oder Bezeichnung suchen. Darunter stehen alle Sets, die sie enthalten, mit Stückzahl, Lagerbestand und günstigstem Einkauf. Ein Set antippen, um seinen ganzen Inhalt zu sehen. Die gesuchte Schraube ist hervorgehoben.
+- Unter **Teileart** listet „Schrauben in Sets“ alle Schrauben auf, „Sets mit Inhalt“ alle Sets.
 - Der Lagerbestand zählt Sets, nicht einzelne Schrauben.
 
 ### Austauschbare Teile zusammenlegen
